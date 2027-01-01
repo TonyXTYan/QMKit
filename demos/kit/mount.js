@@ -9,7 +9,7 @@ import { Turntable, draw as drawStill, within } from "./pictures.js";
 import { CHOICES, LEVELS, Load, Pace, START, drawn } from "./quality.js";
 import { stepOf } from "./run.js";
 import { device, wake } from "./sound.js";
-import { DEFAULT, PLAIN, SERIF, themeOf } from "./style.js";
+import { DEFAULT, PLAIN, SERIF, calm, themeOf } from "./style.js";
 import { plain, write } from "./tex.js";
 import { Units } from "./units.js";
 
@@ -68,7 +68,7 @@ class Shown {
     this.canvas.setAttribute("aria-label", picture.label ?? view.demo.title);
     this.drawn = picture.live(this.canvas, () => (this.dirty = true));
     if (picture.home) {
-      this.table = Object.assign(new Turntable(picture), { yaw, pitch, closer, above: +above, goal: +above });
+      this.table = Object.assign(new Turntable(picture), { yaw, pitch, closer, above: +above, goal: +above, touched: yaw !== null || pitch !== null });
     }
     this.turns = Boolean(this.table && !this.drawn.flat);
     this.notice = make("p", "qmkit-notice", this.box);
@@ -472,7 +472,7 @@ export class View {
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
     this.#units = new Units(demo, { system, scale, as });
-    this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.playing = time === null && (play ?? !calm());
     this.shown = null;
     this.t = 0;
     this.end = demo.clock.end ?? Infinity;
@@ -656,13 +656,13 @@ export class View {
     this.set(first);
     this.look({ yaw: null, pitch: null, above: 0, closer: 1 });
     this.reset();
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) this.play();
+    if (!calm()) this.play();
   }
   /** Whether `restore()` would bring back anything that can be told from here. */
   get moved() {
     const { table } = this.main;
     this.#first ??= Object.entries(settle(this.demo, {})).filter(([name]) => name !== this.demo.sound?.setting);
-    return this.worked || this.#probe !== null || this.#first.some(([name, value]) => value !== this.params[name]) || Boolean(table?.touched || table?.goal);
+    return this.worked || this.#probe !== null || this.#first.some(([name, value]) => value !== this.params[name]) || Boolean(table && (table.touched || table.goal || table.closer > 1));
   }
   /** A hand has done something on the picture: it tells "hand" the first time. */
   handled() {
@@ -689,8 +689,8 @@ export class View {
     if (!table) return;
     if (yaw !== undefined) table.yaw = yaw;
     if (pitch !== undefined) table.pitch = pitch;
-    if (closer !== undefined) table.nearer(closer / table.closer);
-    if (yaw === null && pitch === null) table.touched = false;
+    if (closer !== undefined) table.closer = closer;
+    if (yaw !== undefined || pitch !== undefined) table.touched = (yaw ?? null) !== null || (pitch ?? null) !== null;
     if (above !== undefined) table.above = table.goal = Math.min(Math.max(+above, 0), 1);
     this.main.dirty = true;
   }

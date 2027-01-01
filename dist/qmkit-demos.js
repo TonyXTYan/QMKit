@@ -7048,6 +7048,11 @@ const themes = Object.freeze(Object.fromEntries(Object.entries(styles).map(([nam
 
 const own = new WeakMap();
 let count = 0;
+/** Whether what plays by itself should rest: as the page says, where it has a choice for that, or else as the device does. */
+const calm = () => {
+  const own = globalThis.document?.documentElement?.dataset?.motion;
+  return own ? own === "less" : matchMedia("(prefers-reduced-motion: reduce)").matches;
+};
 /** A style by its name, or one of your own: an object with the colours above, for one `{ ...themes.light, paper: "#f6efe0" }`. */
 const themeOf = (it) => {
   if (it && typeof it === "object") {
@@ -7073,7 +7078,7 @@ const ROOM = Object.freeze({
 
 /** The documentation on real paper. */
 const PRINT = Object.freeze({ paper: "#ffffff", ink: "#000000", text: "#111111", soft: "#444444", line: "#bbbbbb", panel: "#ffffff" });
-return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, themeOf, photo, NIGHT, ROOM, PRINT };
+return { SANS, SERIF, PLAIN, PAGE_FONTS, DEFAULT, linear, themes, calm, themeOf, photo, NIGHT, ROOM, PRINT };
 })();
 
 // demos/kit/draw.js
@@ -7713,7 +7718,8 @@ const { checked, plainly } = m_demos_kit_units_js;
 /**
  * A setting on a slider: `[least, most, step]`, then its starting value.
  *   text(value, params)   how its value reads, "4.5" by default
- *   off(params)           true while it means nothing, so that a control for it is greyed out
+ *   off(params)           true while it means nothing, so that there is no control for it
+ *   fixed(params)         true while it counts but there is nothing to choose, so that its value stands without a slider
  *   when(params)          false while it does not apply, so that there is no control for it
  *   look: true            it changes only what is drawn, never the simulation
  *   limits(params)        [least, most] for now, where another setting leaves only a part of the range
@@ -8766,7 +8772,7 @@ class Volume {
     this.quad = buffer(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
   }
   /** `own(at)` sets what is particular to the kind of volume. */
-  render({ width, height, yaw, pitch, gain = GAIN, cut = 0, look = themes.dark.look, coarse = false }, own) {
+  render({ width, height, yaw, pitch, closer = 1, gain = GAIN, cut = 0, look = themes.dark.look, coarse = false }, own) {
     const { gl, program: { p, at } } = this;
     gl.viewport(0, 0, width, height);
     const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
@@ -8781,7 +8787,7 @@ class Volume {
     gl.uniform3fv(at("right"), right);
     gl.uniform3fv(at("up"), up);
     gl.uniform3fv(at("back"), back);
-    gl.uniform2fv(at("lens"), lens);
+    gl.uniform2fv(at("lens"), lens.map((v) => v / closer));
     gl.uniform1f(at("gain"), gain);
     gl.uniform1f(at("cut"), cut);
     gl.uniform1i(at("steps"), coarse ? COARSE : STEPS);
@@ -9099,11 +9105,12 @@ function fromBlock(block, n) {
 }
 
 /** What Cloud.draw or Fog.draw draws, into the RGBA bytes `out`. */
-function softCloud(out, { width, height, atom, block, n, yaw, pitch, beat, gain = GAIN, cut = 0, look = themes.dark.look }) {
+function softCloud(out, { width, height, atom, block, n, yaw, pitch, closer = 1, beat, gain = GAIN, cut = 0, look = themes.dark.look }) {
   const back = [Math.sin(yaw) * Math.cos(pitch), -Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch)];
   const right = [Math.cos(yaw), Math.sin(yaw), 0];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(yaw) * Math.sin(pitch), Math.cos(pitch)];
-  const { distance, lens } = Cloud.frame(width / height);
+  const { distance, lens: whole } = Cloud.frame(width / height);
+  const lens = whole.map((v) => v / closer);
   const eye = back.map((v) => v * distance);
   const psi = block ? fromBlock(block, n) : fromTables(atom, beat);
   const lampward = unit(up.map((v, k) => 0.55 * v + 0.35 * back[k] - 0.75 * right[k])).map((v) => 0.07 * v);
@@ -9168,6 +9175,8 @@ const { Cloud, Fog } = m_demos_kit_volume_js;
  *   label      what the picture shows, for someone who cannot see it
  *   home       (aspect, state) => { yaw, pitch }, in radians: it can be turned, and this is how it starts
  *   low, high  how far it tips
+ *   closer     true if it can also be brought closer, as a `surface` and a `cloud` can: `angle.closer` then says how many times
+ *   hint       what a hand can do on it, in a few words or as a function of the settings, for a page to write on it until it has been done once. Null for a picture that says so itself
  *   above      true if it also has a view from straight above; `home` then gives the turn there too, as `above`
  *   touch      (x, y, state) => a time to go to, or null, for a press or a drag at that place
  *   hand       what a hand can do on it: functions `down`, `move`, `up`, `cancel`, `over` (no button pressed) and `leave`, each
@@ -9277,7 +9286,7 @@ function graphics(element, { gpu, plain, again }) {
  * `cut`, `lines`, `signed` and `part` are as in surface.js.
  */
 const surface = (scene, { cut, lines, signed, part, ...more }) => ({
-  high: 1.45, low: 0.12, ...more,
+  high: 1.45, low: 0.12, closer: true, ...more,
   live(element, again) {
     const g = graphics(element, {
       gpu: (gl) => new Surface(gl, { cut, lines, signed, part }),
@@ -9343,8 +9352,13 @@ const surface = (scene, { cut, lines, signed, part, ...more }) => ({
     letter(c, pinned(s.pins, view.matrix, state), state);
   },
 });
-function eye(s, { angle: { yaw, pitch, flat }, w, h }) {
-  return { view: fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), relief: s.relief * (1 - flat) };
+function eye(s, { angle: { yaw, pitch, flat, closer }, w, h }) {
+  return { view: closely(fit(s.corners(1 - flat), { yaw, pitch, aspect: w / h }), closer), relief: s.relief * (1 - flat) };
+}
+/** The same camera with its picture `by` times as large, about the middle. */
+function closely(view, by = 1) {
+  if (by !== 1) for (const i of [0, 1, 4, 5, 8, 9, 12, 13]) view.matrix[i] *= by;
+  return view;
 }
 /** Where the line of sight through (u, v), each from −1 to 1, meets the floor. Null where it does not. */
 function onFloor(m, u, v) {
@@ -9380,7 +9394,7 @@ function letter(c, pins, { w, h, theme }) {
  * plane of it where there is no WebGL 2. `cut` hides what is thinner than that, and `gain` is how fast the rest becomes solid.
  */
 const cloud = (scene, slice, more) => ({
-  high: 1.45, low: -1.45, dense: 1.25, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
+  high: 1.45, low: -1.45, dense: 1.25, closer: true, ...more, // every pixel is a walk through the atom, so it is drawn a little coarser
   live(element, again) {
     const g = graphics(element, { gpu: (gl) => (more.block ? new Fog(gl) : new Cloud(gl)), plain: (c) => c, again });
     let [on, atom] = [];
@@ -9407,8 +9421,8 @@ const cloud = (scene, slice, more) => ({
           atom = s.atom.radial;
           g.made.setAtom(s.atom);
         }
-        const { yaw, pitch } = state.angle;
-        g.made.draw({ width, height, yaw, pitch, beat: s.beat, gain: s.gain, cut: s.cut, look, coarse: state.coarse });
+        const { yaw, pitch, closer } = state.angle;
+        g.made.draw({ width, height, yaw, pitch, closer, beat: s.beat, gain: s.gain, cut: s.cut, look, coarse: state.coarse });
         return pinned(s.pins, across(state));
       },
       destroy: g.destroy,
@@ -9416,15 +9430,15 @@ const cloud = (scene, slice, more) => ({
   },
   still(c, state) {
     const s = scene(state);
-    const { yaw, pitch } = state.angle;
+    const { yaw, pitch, closer } = state.angle;
     const [width, height] = [state.w, state.h].map((v) => Math.round(v * density(1.6, state)));
-    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, look: state.theme.look }) });
+    pixels(c, { width, height, at: [0, 0, state.w, state.h], fill: (out) => softCloud(out, { width, height, ...s, yaw, pitch, closer, look: state.theme.look }) });
     letter(c, pinned(s.pins, across(state)), state);
   },
 });
-function across({ angle: { yaw, pitch }, w, h }) {
+function across({ angle: { yaw, pitch, closer }, w, h }) {
   const { distance, lens } = Cloud.frame(w / h);
-  return camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) }).matrix;
+  return closely(camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) }), closer).matrix;
 }
 
 /** Where a picture is seen from: its own first view, turned by hand or by the page, or straight from above. */
@@ -9433,6 +9447,8 @@ class Turntable {
   pitch = null;
   above = 0; // on the way from 0, the turned view, to 1
   goal = 0;
+  #closer = 1;
+  touched = false; // whether it is turned another way than it starts, by a hand or by what somebody asked for
   constructor({ low = 0.12, high = 1.45 }) {
     Object.assign(this, { low, high });
   }
@@ -9441,6 +9457,19 @@ class Turntable {
     this.yaw += dx;
     this.pitch = Math.min(Math.max(this.pitch + dy, this.low), this.high);
     return true;
+  }
+  /** How many times as large as it is at first, from 1 to 6 whatever it is given: an address can have anything in it. */
+  get closer() {
+    return this.#closer;
+  }
+  set closer(by) {
+    this.#closer = by > 1.001 ? Math.min(by, 6) : 1;
+  }
+  /** Brings it `by` times as close. True if that changed anything. */
+  nearer(by) {
+    const was = this.closer;
+    this.closer = was * by;
+    return this.closer !== was;
   }
   /** Moves on towards the view it is going to. True while it is on the way. */
   advance(seconds) {
@@ -9454,20 +9483,20 @@ class Turntable {
     this.yaw ??= home.yaw;
     this.pitch ??= home.pitch;
     const s = this.above * this.above * (3 - 2 * this.above);
-    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s };
+    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s, closer: this.closer };
   }
 }
 
 /**
  * One of a demo's pictures as SVG text, drawn from a frame with no page and no graphics card. `width` and `height` are in points.
- * `yaw`, `pitch` and `above` turn it as they do a live one.
+ * `yaw`, `pitch`, `above` and `closer` turn it as they do a live one.
  */
-function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0 }) {
+function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0, closer = 1 }) {
   const p = demo.pictures[picture];
   const c = new Recorder(`${demo.name}-`);
   const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true, room: 0, ratio: 1 };
   if (p.home) {
-    const table = Object.assign(new Turntable(p), { yaw, pitch, above });
+    const table = Object.assign(new Turntable(p), { yaw, pitch, above, closer });
     state.home = p.home(width / height, state);
     state.angle = table.angles(state.home);
   }
@@ -15196,6 +15225,7 @@ const bowling = define({
       above: true,
       hand,
       home: (aspect) => (aspect > 1 ? { yaw: -PI / 2 + 0.16, pitch: 0.3, above: 0 } : { yaw: -PI / 2, pitch: 0.55, above: -PI / 2 }),
+      hint: "Press on the lane to aim, or drag the ball.",
       label: "A bowling lane with ten glass pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
       flatLabel: "A bowling lane from above, with ten pins and a wave rolling towards them. Press on the lane to aim, or on the ball to move it. Left and right arrows aim, Enter bowls.",
       flatNotice: "No WebGL 2 in this browser, so this is the view from above.",
@@ -15753,6 +15783,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for another pulse.",
       label: "On the left, the share of the cloud in each momentum state through the pulse. On the right, the share transferred for every duration and Rabi frequency, with a cross at the pulse in use.",
       hand: gentle({
         down: (at, state, view) => pick(at, state, view),
@@ -17800,6 +17831,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag on the table: that throws a wave, or paints.",
       label: "A table seen from above, with a wave on it. Hills and hollows are shaded in grey. Drag to throw a wave or to paint. With the keyboard, the arrow keys move the pointer and Enter puts it down and lifts it.",
     }),
   },
@@ -18127,6 +18159,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press to start, and again to squeeze the trap.",
       label: "A table seen from above. A wave, the electron, crosses it, and a round trap follows your pointer. Press to start, and press again to squeeze. With the keyboard, arrow keys lead the trap, the space bar squeezes and Enter sends the next electron.",
     }),
     chart: canvas(chart, { label: "The chance that the electron is in the trap, and the width of the trap, over this round" }),
@@ -18875,6 +18908,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for a collapse of another rate and length.",
       label: "Two screens on which the same particles land, one by quantum mechanics and one with collapse, and a map of the collapse's rate and length with experimental limits and illustrative estimates. A cross on the map marks the collapse in use. The arrow keys move it.",
       hand: gentle({
         down: (at, state, view) => pick(at, state, view),
@@ -20475,6 +20509,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag the upper band to tune the laser.",
       label: "Six beams of light cross between two coils, and atoms fly in from the left. Below, every atom's speed against its place, with the two bands in which the light pushes. Drag the upper band to tune the laser, and the two sliders for the power and the field. With the keyboard, up and down arrows tune the laser, left and right change the field, W and S the power, and Enter starts a round.",
     }),
     chart: canvas(chart, { label: "How many atoms are held, over the round" }),
@@ -22087,6 +22122,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag an arrow to change the state.",
       label: "A density matrix as a square of cells. On its diagonal a bar shows the chance of each state. In every other cell an arrow shows the entry between two states, long for a strong one and in the colour of its phase. Drag any of them. With the keyboard, the arrow keys go from cell to cell, Enter takes hold, the arrow keys pull, and Enter lets go.",
     }),
     chart: canvas(recipe, { label: "The states that it is a mixture of, with the share of each" }),
@@ -23222,6 +23258,7 @@ const it_ = define({
   pictures: {
     stage: heard(canvas(draw, {
       hand,
+      hint: "Drag to draw another box, or press in this one to put the particle there.",
       label: "A box seen from above with a quantum state in it, and beside it a ladder of the energies that fit. Drag on the sheet to draw another box, or press inside the box to put the particle there. Press a rung for its state, or go along the ladder to hear them all. With the keyboard, the up and down arrows go from level to level, the right arrow squeezes the box while it is held and the left one stretches it, and ready boxes are among the settings below.",
     })),
     chart: canvas(chart, { label: "How many states lie below each energy: a staircase, and through it a dashed curve worked out from the area and the length of the walls alone." }),
@@ -31741,6 +31778,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a gate, then a box.",
       label: "A board of three by three boxes. Each open box holds a ball with an arrow: up is a cross and down is a nought. A level one comes towards you or goes away along x, and points right or left along y, each with a colour of its own. An entangled box has no arrow, and a thread to those it is entangled with. Beside the board are twelve gates and, where there is room, one ball again with every direction named. Press a gate, then the box to play it on. For a CNOT press the box that decides and then the one that it flips, or drag from one to the other. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first box.",
     }),
     chart: canvas(course, { label: "The chances of crosses and of noughts to win if every box had been measured, after each move" }),
@@ -32312,6 +32350,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the ball should go.",
       label: "A mini golf green from above, with a wave rolling towards the cup. Press and pull: the ball is putted from where it lies towards your pointer. With the keyboard, arrow keys aim and Enter putts.",
     }),
     chart: canvas(sheet, { label: "The score card, and how the chance that the ball is in the cup has grown during this putt" }),
@@ -34817,6 +34856,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a site to cut it out, or the butterfly for another flux.",
       label: "A square lattice with a wave on it, coloured by phase, beside the Hofstadter butterfly: the allowed energies against the flux, with each gap in one of two colours for the sign of its Chern number. A press on the lattice cuts a site out or puts it back. A press on the butterfly picks the flux and the gap. With the keyboard, arrow keys go from site to site, and Enter cuts one out or puts it back.",
     }),
     chart: canvas(chart, { label: "The energies of a strip of the lattice against the momentum along it. A thick line crosses each large gap: the states on the top edge. A dot shows where the wave is." }),
@@ -36374,6 +36414,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "A cloud of atoms in space and time. Pulses of light cross the picture where they are fired, and split the cloud or turn it around. Press to place a pulse, and drag it along. With the keyboard, Enter places one, the arrow keys move it, square brackets choose another and Delete takes it out.",
     }),
     chart: canvas(chart, { label: "The share of atoms in each output, over a whole turn of the last pulse's phase" }),
@@ -37019,6 +37060,7 @@ const it_ = define({
   },
   pictures: {
     stage: canvas(draw, {
+      hint: "Press a picture to see it alone.",
       label: "The same double slit in four pictures: Copenhagen, many worlds, pilot wave and QBism. The dots on the four screens are the same dots. A press on a picture shows it alone. In many worlds alone, the arrows up and down follow the next branch at the newest dot.",
       hand: {
         down: (p, { keep }) => {
@@ -38719,6 +38761,7 @@ const it_ = define({
         up: (_, state, view) => view.hold(false),
         cancel: (_, state, view) => view.hold(false),
       }, { takes: (p, state) => timeAt(p, state) !== null, near: (p, state) => Math.abs(p.x - markOf(state)) < 20 }),
+      hint: "Press the curve for another time, or drag the ball to turn it.",
       label: "On the left a ball with the Wigner function of the atom, on the right the Wigner function of the light over position and momentum, and below them the chance that the atom is excited, which swings. Press the curve to go to that time. Arrow keys turn the ball.",
     }),
     chart: canvas(chart, { label: "How likely each number of photons is now, with that at the start behind it" }),
@@ -41894,6 +41937,7 @@ const it_ = define({
     stage: canvas(draw, {
       glow: true,
       hand,
+      hint: "Drag a part from the tray into the beam.",
       label: "An optical bench seen from the side, with a chip or crystal that gives light, and what stands in its beam. Under it a tray of parts, then the gain against wavelength with what lasing takes, the modes next to the one that lases, and a strip of the frequency in time. The arrow keys move the piezo and turn the far mirror.",
     }),
     chart: canvas(chart, { label: "Output power against current or pump light" }),
@@ -42560,6 +42604,7 @@ const it_ = define({
           return true;
         },
       }, { takes: onStrip }),
+      hint: "Press the atoms to send a pulse.",
       label: "Pumped atoms in a row, with pulses of photons that run through them from the left and grow. Below, how many photons came out against how many went in, and how often each number came out. The Enter key sends a pulse.",
     }),
   },
@@ -46033,6 +46078,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press two squares to make a mark.",
       label: "A board of three by three squares. Each move is a small cross or nought in two squares with a thread between them. Beside it are all the boards that it can still turn into. Press two squares to make a mark. When a loop has closed, press one of the two boards that are left. With the keyboard, arrow keys choose, Enter presses and Escape lets go of the first square.",
     }),
     chart: canvas(bars, { label: "How entangled each of the nine marks is with all the others, from 0 to 1 bit" }),
@@ -46520,6 +46566,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: ({ ask }) => (ask === "you" ? "Drag the comb under the bars to ask something else." : null),
       label: "Atoms fly through a box of light into one of two detectors, yes or no. Below, a bar for each number of photons, and under the bars a comb that shows which numbers the next atom says yes to. When you ask, drag the comb, or use the arrow keys, and press Enter to send an atom.",
     }),
     chart: canvas(history, { label: "The mean number of photons as time went on" }),
@@ -48791,6 +48838,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press a level to let the electron go there.",
       label: "Above, the periodic table so far. Below, the levels that electrons can be in, higher up where they are held less tightly, with a place for each state. Press a level to let an electron go there, or drag one to any height and let go. With the keyboard, S, P, D and F choose the lowest level of that kind with room, arrow keys choose any level, and Enter lets go.",
     }),
     chart: canvas(bars, { label: "The energy that it takes to pull one electron off each element so far. It peaks where a row of the table ends" }),
@@ -51786,6 +51834,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: ({ system }) => (WELLS.includes(system) ? "Draw a change of your own." : null),
       label: "On the left the system with its wave before the change, in the exact answer and in two orders of the series, and the change itself, which a hand can draw. On the right the levels against the strength of the change, with a curve for each order. Under them stand the Hamiltonian, the state and the energy as equations with their numbers. Three other charts show these in full, which states mix in, and where the series fails.",
     }),
   },
@@ -52321,6 +52370,7 @@ const it_ = define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: "Drag a filter to turn it, or the ball to see it from another side.",
       label: "A lamp sends light through a row of round filters and wave plates to a detector. The light is drawn as a wave that each filter makes smaller, or as single photons that go on whole or stop. Beside it, a ball on which each state of polarisation is a point. Arrow keys turn the view. Press 1 to 5 to take hold of a piece, or 6 for the beam splitter: the left and right arrow keys then turn it, Enter changes what it is, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "The share of the light that gets through, against the angle of one piece or the number of filters" }),
@@ -54181,6 +54231,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press and pull towards where the cue ball should go.",
       label: "A pool table from above. Press and pull: the cue ball is struck towards your pointer. With the keyboard, left and right arrow keys turn the line, up and down change the power, Enter strikes, and Enter again looks. While the balls roll, pointing at the table shows how the balls are linked.",
     }),
     chart: canvas(bars, { label: "For each ball, the chance that it is in a pocket" }),
@@ -56830,6 +56881,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Drag through the fluid to push a beam through it.",
       label: "A square of fluid from above. Colour is its phase and brightness its density. Vortices are marked: a full disc turns anticlockwise, a ring clockwise. Beside it, the energy at each length scale, and over time with the number of vortices. Drag on the fluid to push a beam through it, or use the arrow keys, and Escape to let go.",
     }),
     chart: canvas(chart, { label: "What gives energy to the motion at large scales, for each scale: smaller whirls as a line, and beams, walls and loop as a dashed one" }),
@@ -58230,6 +58282,7 @@ const it_ = define({
       low: 0.2,
       high: 1.35,
       forget,
+      hint: ({ show }) => (show === "poke" ? "Press the sheet to poke it, or drag to turn it." : null),
       label: "A flash of light and a ripple on a line of balls on springs, let go together, with their trails under them. With a mass the ripple falls behind, and without one it keeps level. Other views show a sheet of balls that can be poked, one wave beside its ladder of particles, and the jitter of empty space.",
       hand: {
         down(p, state) {
@@ -59861,6 +59914,7 @@ const it_ = define({
   ],
   pictures: {
     stage: canvas(draw, {
+      hint: "Press a dot for its level.",
       label: "A box with round ends seen from above, and in it how likely the particle is to be at each place, or its wave with hue for phase. A dashed line is a path that a ball could go round for ever, with a ball on it.",
     }),
     chart: canvas(chart, {
@@ -60974,7 +61028,7 @@ const m_demos_kit_controls_js = (() => {
 // A demo's settings as a form, and the small things that it shares with the rest of a panel.
 
 const { CONVENTIONS, conventionsOf, first, labelled } = m_demos_kit_conventions_js;
-const { chosen, holds } = m_demos_kit_define_js;
+const { chosen } = m_demos_kit_define_js;
 const { plain, write } = m_demos_kit_tex_js;
 
 const make = (tag, name, parent, text) => {
@@ -61034,7 +61088,7 @@ let forms = 0;
  * A form with a control for each setting. It follows the settings when something else changes them. The advanced ones are left out, or
  * with `advanced: true` they are the only ones. Where a demo has `groups`, each is a page of the form with a tab for it, and has all of its settings,
  * advanced or not. Where a demo is `compact`, long choices and the presets are lists that open, the choice that already stands on the picture as `modes` is
- * left out, and staying at a time is among the advanced ones. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
+ * left out. In place of a view it takes anything with `demo.params`, `params`, `set` and `on`.
  */
 function controls(view, parent, { advanced = false } = {}) {
   const { demo } = view;
@@ -61046,8 +61100,7 @@ function controls(view, parent, { advanced = false } = {}) {
   const rows = Object.entries(demo.params).filter(([name, p]) => !(demo.compact && name === demo.modes) && (p.group ? Boolean(pages) : Boolean(p.advanced) === advanced)).map(([name, p]) => {
     const place = p.group ? pages[p.group] : form;
     const label = () => labelled(typeof p.label === "function" ? p.label(view.params) : p.label, p, view.units?.as);
-    const off = () => Boolean(p.off?.(view.params));
-    const gone = () => Boolean(p.when && !p.when(view.params));
+    const gone = () => Boolean((p.when && !p.when(view.params)) || p.off?.(view.params)); // what doesn't count just now has no control
     const note = (parent) => p.note && make("small", "", parent, p.note);
     if (p.kind === "several") {
       const set = make("fieldset", "choice several", place);
@@ -61066,7 +61119,6 @@ function controls(view, parent, { advanced = false } = {}) {
       note(set);
       return () => {
         put(legend, label());
-        set.disabled = off();
         set.hidden = gone();
         const now = chosen(view.params[name]);
         for (const [input, value] of inputs) input.checked = now.includes(value);
@@ -61084,7 +61136,6 @@ function controls(view, parent, { advanced = false } = {}) {
       return () => {
         put(legend, label());
         const places = p.places(view.params, view.shown?.frame) ?? [];
-        set.disabled = off();
         set.hidden = gone() || !places.some(([, options]) => options.length > 1);
         auto.setAttribute("aria-pressed", String(view.params[name] === "auto"));
         now = places.map(([, , letter]) => letter);
@@ -61122,7 +61173,6 @@ function controls(view, parent, { advanced = false } = {}) {
       pick.addEventListener("change", () => change({ [name]: p.options[pick.value][0] }));
       return () => {
         put(words, label());
-        pick.disabled = off();
         row.hidden = gone();
         const now = String(p.options.findIndex(([value]) => value === view.params[name]));
         if (pick.value !== now) pick.value = now;
@@ -61153,7 +61203,6 @@ function controls(view, parent, { advanced = false } = {}) {
       note(set);
       return () => {
         put(legend, label());
-        set.disabled = off();
         set.hidden = gone();
         for (const [input, value] of inputs) input.checked = view.params[name] === value;
       };
@@ -61162,7 +61211,11 @@ function controls(view, parent, { advanced = false } = {}) {
     const words = make("span", "", row);
     const field = p.exact ? box(row, p) : null;
     const output = field && !p.of ? null : make("output", "", row); // a number is typed in the lab's own unit. In any other the setting is only told
-    const input = make("input", "", row);
+    const by = counting(p);
+    const line = by ? make("span", "steps", row) : row;
+    const less = by && stepper(line, "−");
+    const input = make("input", "", line);
+    const more = by && stepper(line, "+");
     const scale = p.log ? { min: 0, max: 1000, step: 1 } : p;
     Object.assign(input, { type: "range", min: scale.min, max: scale.max, step: scale.step });
     input.dataset.param = name;
@@ -61179,6 +61232,13 @@ function controls(view, parent, { advanced = false } = {}) {
       return p.log ? Math.round((1000 * Math.log(v / min)) / Math.log(max / min)) : v;
     };
     input.addEventListener("input", () => change({ [name]: from(+input.value) }));
+    for (const [b, way] of by ? [[less, -1], [more, 1]] : []) {
+      b.addEventListener("click", (e) => {
+        e.preventDefault(); // or the row, which is a label, would give the press to what it names
+        const [min, max] = span();
+        change({ [name]: Math.min(Math.max(view.params[name] + way * by, min), max) });
+      });
+    }
     if (field) {
       field.dataset.exact = name;
       field.addEventListener("change", () => {
@@ -61201,10 +61261,14 @@ function controls(view, parent, { advanced = false } = {}) {
       if (output && !output.hidden) put(output, text);
       if (field && !typing(field)) field.value = tidy(v);
       if (+input.value !== to(v)) input.value = to(v);
-      input.disabled = off();
-      if (field) field.disabled = off();
       row.hidden = gone();
-      row.classList.toggle("off", input.disabled);
+      const fixed = Boolean(p.fixed?.(view.params)); // it counts, and there is nothing to choose: its value stands by itself
+      input.hidden = fixed;
+      if (field) field.disabled = fixed;
+      if (!by) return;
+      line.hidden = fixed;
+      [less.disabled, more.disabled] = [v <= min, v >= max];
+      for (const [b, words] of [[less, "One down"], [more, "One up"]]) b.setAttribute("aria-label", `${words}: ${plain(label())}`);
     };
   });
   const show = () => rows.forEach((f) => f());
@@ -61212,30 +61276,52 @@ function controls(view, parent, { advanced = false } = {}) {
     view.set(params);
     show();
   };
+  // The same preset once more is a wish to see it once more, and so starts it again.
+  const play = (params) => {
+    if (Object.entries(params).every(([k, v]) => view.params[k] === v)) again();
+    else change(params);
+  };
+  const again = () => {
+    view.reset();
+    view.play();
+  };
   const presets = advanced ? [] : Object.entries(demo.presets ?? {});
   if (presets.length && close) {
-    const pick = make("select", "presets");
+    const line = make("div", "try");
+    const pick = make("select", "presets", line);
     pick.setAttribute("aria-label", "Something to try");
     make("option", "", pick, "Something to try…").value = "";
     listed(pick, presets.map(([text]) => [text, text, text]), demo.chapters);
     pick.addEventListener("change", () => demo.presets[pick.value] && change(demo.presets[pick.value]));
-    form.prepend(pick);
+    const once = make("button", "", line, "Once more"); // a list doesn't say that what is picked was picked again
+    once.type = "button";
+    once.addEventListener("click", again);
+    form.prepend(line);
     rows.push(() => { // it goes on naming a preset for as long as everything is as that has it
       const now = presets.find(([, params]) => Object.entries(params).every(([k, v]) => view.params[k] === v))?.[0] ?? "";
       if (pick.value !== now) pick.value = now;
+      once.hidden = !now;
     });
   } else if (presets.length) {
     const row = make("div", "buttons inline", form);
     for (const [text, params] of presets) {
       const b = make("button", "", row, text);
       b.type = "button";
-      b.addEventListener("click", () => change(params));
+      b.addEventListener("click", () => play(params));
     }
   }
   if (demo.calculation && !advanced) rows.push(calculation(view, form, `${id}-calculation`, change));
   if (demo.units && !advanced && view.units) rows.push(measured(view, form, `${id}-units`));
   if (!advanced && view.units) rows.push(...conventionsOf(demo).map((name) => convention(view, form, name)));
-  if (advanced === Boolean(demo.compact) && demo.clock && holds(demo)) rows.push(staying(view, form));
+  if (!advanced && view.restore) { // not where something else than a demo has settings
+    const back = make("button", "restore", form, "Start over");
+    Object.assign(back, { type: "button", title: "Every setting and the picture as the lab opens" });
+    back.addEventListener("click", () => {
+      view.restore();
+      show();
+    });
+    rows.push(() => (back.hidden = !view.moved));
+  }
   show();
   view.on("frame", show);
   if (demo.units || conventionsOf(demo).length) view.on("units", show);
@@ -61347,6 +61433,13 @@ function tabs({ groups }, form, id) {
   return Object.fromEntries(all.map(({ group, page }) => [group, page]));
 }
 
+/** What one press of a slider's small buttons changes it by, where it counts whole numbers. 0 for any other, which has none. */
+const counting = (p) => (p.whole || (!p.log && Number.isInteger(p.step) && Number.isInteger(p.min)) ? Math.max(1, Math.round(p.step)) : 0);
+function stepper(parent, sign) {
+  const b = make("button", "step", parent, sign);
+  return Object.assign(b, { type: "button", tabIndex: -1 }); // the arrow keys do the same on the slider itself
+}
+
 /** Whether the picture stays at one time whatever is set, and at which. */
 function staying(view, form) {
   const { clock } = view.demo;
@@ -61376,11 +61469,10 @@ function staying(view, form) {
     put(note, !held ? "" : view.progress < 1 ? `Working it out: ${Math.floor(100 * view.progress)}%`
       : short ? `With these settings the run ends at ${tidy(by() * view.end * view.real)}, so this is its end.` : "Change any setting, and the picture still shows this moment.");
   };
-  view.on("way", show);
-  view.on("play", show);
-  return show;
+  for (const type of ["frame", "way", "play", "units"]) view.on(type, show);
+  show();
 }
-return { make, put, typing, controls, measured, convention };
+return { make, put, typing, controls, measured, convention, staying };
 })();
 
 // demos/parts/handoff.js
@@ -65843,6 +65935,7 @@ const it_ = define({
       if (DRAWN.includes(view)) draw(c, whole);
       else withTerms(c, whole, { nucleons, loops: loopsView, mirror }[view] ?? draw);
     }), {
+      hint: null,
       label: "Feynman diagrams. In the sandbox, vertices from a tray are dragged onto a board, where their lines join to a diagram, and the diagrams found stand in a row at the top. Beside it stand the equation of the diagram and the Lagrangian, with the terms that it needs lit up, and in the other views the Lagrangian with the terms that count there. Other views show the diagrams of a process beside the arrows they add and a chart of the rate against energy, all diagrams of the electron's magnetism with one to five loops, protons and neutrons as three quark lines, something that spins beside its image in a mirror, all vertices of the Standard Model, and its seventeen particles.",
       hand: gentle({
         ...hand,
@@ -68128,6 +68221,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "A laser runs through a crystal, whose optic axis or poled domains are drawn in it, and light of two colours comes out. Below, how well the crystal matches. Large, one of four pictures: the rings of light that a camera behind the crystal sees, the colours that come out as the crystal is tuned and at each angle, the colours of both photons of each pair, or the arrival times and coincidences of two polarisations.",
     }),
   },
@@ -68928,6 +69022,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: "Press an element whose every line meets a dark one.",
       label: "The spectrum of a star with dark lines, and under it, on the same scale, the bright lines of four to six elements. Press an element if every one of its lines meets a dark line. With the keyboard, up and down choose, Enter picks, and a number picks its row.",
     }),
     chart: canvas(ladder, { label: "Hydrogen's energy levels, with the four jumps down to the second one that give visible light, at 656, 486, 434 and 410 nanometres" }),
@@ -69316,6 +69411,7 @@ const it_ = define({
       low: -0.3,
       high: 1.2,
       hand,
+      hint: null,
       label: "A beam of atoms goes through a row of magnets, each turned to its own angle, and splits at each. The atoms leave separate spots on a screen at the end. Arrow keys turn the view. Press 1, 2 or 3 to take hold of a magnet: the left and right arrow keys then turn it, and Escape lets go.",
     }),
     chart: canvas(chart, { label: "Atoms counted along the direction of the last magnet, in separate peaks" }),
@@ -70487,6 +70583,7 @@ const it_ = define({
 
   pictures: {
     stage: canvas(draw, {
+      hint: "Press the map for another modulation.",
       label: "On the left, the light through the pulse, and the phases of A and B for every modulation phase. On the right, the share transferred against velocity, over the same for every modulation frequency.",
       hand: gentle({
         down: (point, state, view) => pick(point, state, view),
@@ -74271,7 +74368,7 @@ const it_ = define({
     mission: choice("Assignment", MISSIONS.map((m, i) => [i, `${i + 1}  ${m.name}`]), 0, { whole: true, brings: (i) => MISSIONS[i].initial }),
     contrast: slider("contrast", "Bond contrast δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
     stagger: slider("stagger", "Onsite staggering Δ", 0.01, { of: "energy", text: (v) => `${two(v)} $J$` }),
-    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, off: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
+    bias: slider("bias", "Static offset $b$", 0.01, { of: "energy", text: (v) => `${signed(v, 2)} $J$`, fixed: (p) => !free(p) && missionOf(p).bias[0] === missionOf(p).bias[1] }),
     duration: slider("duration", "Time for a cycle", 0.5, { of: "time", text: (v) => `$${v.toFixed(1)}\\,\\hbar/J$` }),
     direction: choice("Way round the loop", [["forward", "Forward"], ["reverse", "Reverse"]], "forward"),
     limits: choice("Limits of the assignment", [["on", "Keep to them"], ["off", "Leave them"]], "on", { advanced: true, note: "Without them the settings have wider ranges and there is no deadline, but nothing is scored." }),
@@ -78945,6 +79042,7 @@ const it_ = define({
   pictures: {
     stage: canvas(draw, {
       hand,
+      hint: null,
       label: "Six pictures. In the first, particles stand at the height of their charge, drawn as one dot for each state, with a tray of new ones under them and a pair of scales for each condition beside them. In the second, the strength of each force is a line against energy, with a point to pull at. The third is the Lagrangian, a line for each force and each particle, and for gravity. The fourth is a chart of all symmetry groups that a force can have. The fifth shows matter as it clumps while the universe grows, in three squares: dark matter, gas with dark matter, and gas without. The sixth is a galaxy from above, as it was measured and as the chosen gravity and dark matter have it, over a chart of the speeds. In the first, arrow keys go from particle to particle and change the charge, plus and minus the number of copies, and Delete takes one out.",
     }),
     chart: canvas(chart, { label: "The strength of each force and of gravity against energy, as 1 over α" }),
@@ -80191,7 +80289,7 @@ const sized = ({ width = 1920, height = 1080 }) => [width, height].map((v) => {
 
 /** One of a demo's pictures on a canvas of its own, which is on no page, drawn as on the screen but without anything for a hand. */
 class Easel {
-  constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, ...size }) {
+  constructor(demo, { picture = "stage", points, theme = DEFAULT, yaw = null, pitch = null, above = 0, closer = 1, ...size }) {
     this.picture = demo.pictures[picture];
     if (!this.picture) throw new RangeError(`lab ${demo.name}: its pictures are ${Object.keys(demo.pictures).join(", ")}, not "${picture}"`);
     const [width, height] = sized(size);
@@ -80204,7 +80302,7 @@ class Easel {
     this.drawn = this.picture.live(this.canvas, () => {});
     this.keep = {};
     if (!this.picture.home) return;
-    this.table = Object.assign(new Turntable(this.picture), { yaw, pitch, above: +above, goal: +above });
+    this.table = Object.assign(new Turntable(this.picture), { yaw, pitch, closer, above: +above, goal: +above });
     this.front = sheet(width, height); // a 3D picture's letters go over it, as they do on a page
   }
   /** Draws `shown`, `seconds` after the one before. */
@@ -80294,7 +80392,7 @@ const csv = (rows, unit) => {
  *   seconds         how long the film lasts, instead of `to`: ten where neither says when to stop
  *   fps, speed      frames a second, 30, and how fast it plays against its usual pace
  *   width, height   in pixels, 1920 by 1080; `points`, how many points wide it is laid out
- *   theme, picture, yaw, pitch, above, worker   as in mount()
+ *   theme, picture, yaw, pitch, above, closer, worker   as in mount()
  *   progress        called with the share that is done, from 0 to 1
  *   signal          an AbortSignal that stops it
  * Gives { blob, name, type, frames, seconds, codec }.
@@ -80719,7 +80817,7 @@ const { Turntable, draw: drawStill, within } = m_demos_kit_pictures_js;
 const { CHOICES, LEVELS, Load, Pace, START, drawn } = m_demos_kit_quality_js;
 const { stepOf } = m_demos_kit_run_js;
 const { device, wake } = m_demos_kit_sound_js;
-const { DEFAULT, PLAIN, SERIF, themeOf } = m_demos_kit_style_js;
+const { DEFAULT, PLAIN, SERIF, calm, themeOf } = m_demos_kit_style_js;
 const { plain, write } = m_demos_kit_tex_js;
 const { Units } = m_demos_kit_units_js;
 
@@ -80737,6 +80835,8 @@ const STYLE = `
 :where(.qmkit-shelves) { flex-wrap: wrap; column-gap: 28px; }
 :where(.qmkit-shelf) { display: flex; gap: 8px; pointer-events: none; max-width: 100%; }
 :where(.qmkit-shelf button) { white-space: nowrap; }
+:where(.qmkit-ask) { align-self: center; margin-right: 4px; font: 15px/1.2 ${PLAIN}; opacity: 0.75; }
+@media (max-width: 560px) { :where(.qmkit-ask) { flex: 1 0 100%; font-size: 13px; } :where(.qmkit-line .qmkit-ask) { display: none; } }
 @media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 3px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 3px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
 :where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
@@ -80744,6 +80844,8 @@ const STYLE = `
 :where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
 :where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 :where(.qmkit-hint) { position: absolute; right: 12px; text-wrap: balance; max-width: min(300px, calc(100% - 24px)); padding: 10px 14px; font: 15px/1.4 ${PLAIN}; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; transition: opacity 0.4s; }
+:where(.qmkit-way) { position: absolute; left: 12px; max-width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 5px 10px; font: 14px/1.35 ${PLAIN}; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid currentcolor; border-radius: 6px; opacity: 0.85; pointer-events: none; transition: opacity 0.4s; }
+:where(.qmkit-held) { position: absolute; padding: 3px 9px; font: 15px/1.3 ${PLAIN}; white-space: nowrap; color: var(--qmkit-paper); background: var(--qmkit-ink); border-radius: 6px; pointer-events: none; }
 :where(.qmkit-caption) { margin: 0.5em 0 0; font: calc(14px * var(--qmkit-size, 1))/1.45 ${PLAIN}; }
 :where(.qmkit-slow) { position: absolute; inset: 0; margin: auto; height: fit-content; width: min(340px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 16px; font: 15px/1.45 ${PLAIN}; text-align: center; text-wrap: balance; color: var(--qmkit-ink); background: var(--qmkit-paper); border: 1px solid var(--qmkit-ink); border-radius: 6px; }
 :where(.qmkit-slow p) { margin: 0 0 10px; }
@@ -80763,10 +80865,10 @@ class Shown {
   #gone = new AbortController();
   #pins = [];
   #size = "";
-  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false }) {
+  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false, closer = 1 }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`lab ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, hands, dirty: true, draws: 0, keep: {}, room: 0, head: 0 });
+    Object.assign(this, { view, picture, units, hands, dirty: true, draws: 0, keep: {}, room: 0, head: 0, under: 0, fingers: new Map() });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -80774,7 +80876,7 @@ class Shown {
     this.canvas.setAttribute("aria-label", picture.label ?? view.demo.title);
     this.drawn = picture.live(this.canvas, () => (this.dirty = true));
     if (picture.home) {
-      this.table = Object.assign(new Turntable(picture), { yaw, pitch, above: +above, goal: +above });
+      this.table = Object.assign(new Turntable(picture), { yaw, pitch, closer, above: +above, goal: +above, touched: yaw !== null || pitch !== null });
     }
     this.turns = Boolean(this.table && !this.drawn.flat);
     this.notice = make("p", "qmkit-notice", this.box);
@@ -80806,9 +80908,14 @@ class Shown {
     this.notice.style.color = theme.soft;
   }
   #hands() {
-    const { canvas, picture, view } = this;
+    const { canvas, picture, view, fingers } = this;
     const { signal } = this.#gone;
     const on = (type, f) => canvas.addEventListener(type, f, { signal });
+    on("pointerdown", (e) => {
+      if (e.pointerType === "touch") fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size === 2 && this.turns && this.busy === "loose") this.letGo?.(e);
+    });
+    for (const end of ["pointerup", "pointercancel"]) on(end, (e) => fingers.delete(e.pointerId));
     if (picture.hand) this.#hand(picture.hand, on);
     if (picture.touch) {
       const go = (e) => {
@@ -80819,41 +80926,92 @@ class Shown {
         return t !== null;
       };
       let held = false;
+      let from = null; // where a finger landed that may mean the time, or to scroll the page
       canvas.style.cursor = picture.cursor ?? "crosshair";
-      on("pointerdown", (e) => {
-        if (e.pointerType === "touch") return; // a finger's drag is a scroll; its tap comes as a click
+      const hold = (e) => {
         held = go(e);
         if (!held) return;
         canvas.setPointerCapture(e.pointerId);
         view.hold(true);
+      };
+      on("pointerdown", (e) => {
+        if (this.busy) return;
+        if (e.pointerType === "touch") from = this.fingers.size > 1 ? null : e; // its tap comes as a click
+        else hold(e);
       });
-      on("pointermove", (e) => held && go(e));
-      on("click", go);
-      for (const end of ["pointerup", "pointercancel"]) on(end, () => (held = false, view.hold(false)));
+      on("pointermove", (e) => {
+        if (held) return go(e);
+        if (!from || e.pointerId !== from.pointerId) return;
+        const [x, y] = [Math.abs(e.clientX - from.clientX), Math.abs(e.clientY - from.clientY)];
+        if (Math.max(x, y) < STILL) return;
+        from = null;
+        if (x > y) hold(e); // sideways is along the time. Up or down is the page's, whatever comes after
+      });
+      on("click", (e) => go(e) && view.handled());
+      for (const end of ["pointerup", "pointercancel"]) on(end, () => {
+        if (held) view.handled();
+        from = null;
+        held = false;
+        view.hold(false);
+      });
+      this.#keeps(() => held);
     }
     if (!this.turns) return;
+    this.#two(on);
     canvas.tabIndex = 0;
     canvas.style.cursor = "grab";
     let from = null;
     on("pointerdown", (e) => {
-      if (this.busy) return; // a hand of the picture's own took it
+      if (this.busy || this.fingers.size > 1) return void (from = null); // a hand of the picture's own took it, or it is one of two
       from = [e.clientX, e.clientY];
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = "grabbing";
     });
     on("pointermove", (e) => {
       if (!from) return;
-      this.turn((from[0] - e.clientX) * 0.006, e.pointerType === "touch" ? 0 : (e.clientY - from[1]) * 0.005);
+      this.#moved((from[0] - e.clientX) * 0.006, e.pointerType === "touch" ? 0 : (e.clientY - from[1]) * 0.005);
       from = [e.clientX, e.clientY];
+    });
+    on("wheel", (e) => { // two fingers on a trackpad that go apart, or the wheel with Ctrl. Without it the wheel is the page's
+      if (!e.ctrlKey || !picture.closer) return;
+      e.preventDefault();
+      this.#moved(0, 0, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.01)));
     });
     for (const end of ["pointerup", "pointercancel"]) on(end, () => (from = null, canvas.style.cursor = "grab"));
     on("keydown", (e) => {
       if (e.defaultPrevented) return;
+      const near = picture.closer && { "+": 1.2, "=": 1.2, "-": 1 / 1.2 }[e.key];
+      if (near && !e.altKey && !e.ctrlKey && !e.metaKey) return e.preventDefault(), this.#moved(0, 0, near);
       const by = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.07], ArrowDown: [0, -0.07] }[e.key];
       if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
-      this.turn(...by);
+      this.#moved(...by);
     });
+  }
+  /** While `held()`, a finger on the picture doesn't scroll the page. */
+  #keeps(held) {
+    for (const type of ["touchstart", "touchmove"]) this.canvas.addEventListener(type, (e) => held(e) && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
+  }
+  /** Two fingers on a picture with depth: together they turn and tip it, and apart they bring it closer. What the first of them had begun is let go. */
+  #two(on) {
+    const { fingers, view, picture } = this;
+    const now = () => {
+      const [a, b] = [...fingers.values()];
+      return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, apart: Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), 20) };
+    };
+    let was = null;
+    on("pointermove", (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size !== 2 || this.busy) return void (was = null);
+      const is = now();
+      if (was) {
+        this.#moved((was.x - is.x) * 0.006, (is.y - was.y) * 0.006, picture.closer ? is.apart / was.apart : 1);
+      }
+      was = is;
+    });
+    for (const end of ["pointerup", "pointercancel"]) on(end, () => (was = null));
+    this.#keeps((e) => e.touches?.length > 1 && !this.busy);
   }
   /** What a picture lets a hand do on it: draw, throw, aim. See `hand` in pictures.js. */
   #hand(hand, on) {
@@ -80874,36 +81032,43 @@ class Shown {
       return { x: ((e.clientX - r.left) / r.width) * w, y: ((e.clientY - r.top) / r.height) * h, touch: e.pointerType === "touch" };
     };
     on("pointerdown", (e) => {
-      if (this.busy || (e.button ?? 0) > 0) return;
+      if (this.busy || (e.button ?? 0) > 0 || (this.turns && this.fingers.size > 1)) return;
       this.busy = tell("down", spot(e));
+      if (this.busy === true) view.handled();
+      this.grip(this.busy && e);
       if (this.busy) canvas.setPointerCapture(e.pointerId);
       this.finger = e.pointerId;
     });
     on("pointermove", (e) => {
       if (this.busy ? e.pointerId !== this.finger : e.pointerType === "touch") return;
       const took = tell(this.busy ? "move" : "over", spot(e));
-      if (this.busy && took === "held") this.busy = true; // a loose finger that has turned out to mean the picture
+      if (this.busy) this.grip(e);
+      if (!this.busy || took !== "held") return;
+      this.busy = true; // a loose finger that has turned out to mean the picture
+      view.handled();
     });
     const end = (name) => (e) => {
       if (!this.busy || e.pointerId !== this.finger) return;
+      const loose = this.busy === "loose";
       this.busy = false;
-      tell(name, spot(e));
+      this.grip(null);
+      if (tell(name, spot(e)) && loose && name === "up") view.handled();
     };
+    this.letGo = (e) => (this.busy = false, this.grip(null), tell("cancel", spot(e)));
     on("pointerup", end("up"));
     on("pointercancel", end("cancel"));
     on("pointerleave", () => !this.busy && tell("leave", null));
     on("blur", () => (tell("leave", null), tell("lift", null)));
     on("keyup", (e) => tell("lift", e.key));
     // A finger that has taken hold of something must not scroll the page too. pointerdown comes first, so that is known by now.
-    if (hand.scroll !== true) {
-      for (const type of ["touchstart", "touchmove"]) canvas.addEventListener(type, (e) => this.busy === true && e.cancelable && e.preventDefault(), { signal: this.#gone.signal, passive: false });
-    }
+    if (hand.scroll !== true) this.#keeps(() => this.busy === true);
     let pressed = null;
     on("keydown", (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       // Held down, an arrow goes on moving. Any other key does its thing once, and must not scroll the page meanwhile.
       const again = e.repeat && !e.key.startsWith("Arrow");
       if (again ? e.key !== pressed : !tell("key", e.key)) return;
+      if (!again) view.handled();
       pressed = e.key;
       e.preventDefault();
     });
@@ -80913,8 +81078,41 @@ class Shown {
     const { w, h } = this.#points();
     return this.drawn.floor?.(x / w, y / h) ?? null;
   }
+  /** A hand turns it, or brings it closer. */
+  #moved(dx, dy, by = 1) {
+    this.turn(dx, dy);
+    if (by !== 1) this.nearer(by);
+    this.table.touched = true;
+    this.view.handled();
+  }
   turn(dx, dy) {
     if (this.table?.turn(dx, dy)) this.dirty = true;
+  }
+  /** Where a finger has hold of the picture, or null. What it sets there is written beside it, because it lies over the thing itself. */
+  grip(e) {
+    if (!e || e.pointerType !== "touch") {
+      this.held?.tag?.remove();
+      this.held = null;
+    } else this.held = { had: this.view.params, tag: null, ...this.held, x: e.clientX, y: e.clientY };
+  }
+  #beside() {
+    const { held, view, canvas } = this;
+    const { params, demo, units } = view;
+    const words = Object.entries(demo.params).filter(([name, p]) => p.kind === "range" && params[name] !== held.had[name])
+      .map(([, p], i, all) => plain(units.text(p, params[all[i][0]], params))).filter(Boolean).join(", ");
+    if (!words) return;
+    held.tag ??= make("div", "qmkit-held", this.box);
+    held.tag.textContent = words;
+    const r = canvas.getBoundingClientRect();
+    const [x, y, wide] = [held.x - r.left, held.y - r.top, held.tag.offsetWidth];
+    const over = y > 84; // a fingertip's height above it, or at its side where there is no room for that
+    const left = over ? x - wide / 2 : x > r.width / 2 ? x - wide - 44 : x + 44;
+    held.tag.style.left = `${Math.min(Math.max(left, 4), Math.max(r.width - wide - 4, 4)).toFixed(0)}px`;
+    held.tag.style.top = `${Math.max(over ? y - 80 : y - 14, 4).toFixed(0)}px`;
+  }
+  /** Brings it `by` times as close. */
+  nearer(by) {
+    if (this.table?.nearer(by)) this.dirty = true;
   }
   #points() {
     const [cw, ch] = [this.canvas.clientWidth, this.canvas.clientHeight];
@@ -80959,13 +81157,18 @@ class Shown {
       this.waits = !(this.notice.hidden = true);
       canvas.style.visibility = "";
     }
-    if (this.bar) this.head = Math.min(this.bar.offsetHeight + 6, 0.4 * h); // one row of buttons or two, as they fit
+    // One row of buttons or several, as they fit: the page keeps clear of what they really take.
+    const taken = (row) => (row.offsetHeight || 44) + 6;
+    const kept = (high) => Math.min((high * w) / canvas.clientWidth, 0.4 * h);
+    if (this.bar) this.head = kept(taken(this.bar));
+    if (this.row) this.room = kept((this.under = taken(this.row)));
     const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
     }
     const pins = this.drawn.draw(state) ?? [];
+    if (this.held) this.#beside();
     if (!this.drawn.lost) this.draws++;
     if (this.drawn.failed && this.notice.hidden) this.#say("This picture's graphics did not start in this browser.");
     const size = `${this.units ? (canvas.clientWidth / this.units).toFixed(4) : 1} ${view.theme.name}`;
@@ -81027,6 +81230,7 @@ function mount(element, demo, options = {}) {
 }
 
 const NOTES = 24; // that start in one frame at most
+const STILL = 10; // points that a finger may wander before it means anything
 const SOON = 400; // milliseconds that a first frame may take before a word says that it is on its way
 const HINT = 8; // seconds that the words about sound stay, unless a press comes first
 /** Some of a list, evenly picked, if it is longer than `most`. */
@@ -81067,6 +81271,8 @@ class View {
   #slow = 0; // judgements in a row in which a new frame took longer than the demo can do with, or Infinity once the reader has said to go on
   #judged = 0; // the last judgement that #slow has counted
   #busiest = 0; // milliseconds since the last frame with something new in it
+  #first; // the settings that the demo opens with
+  #handled = false; // whether a hand has done something on the picture
   #leapt = false; // whether the frame on its way is of a time that was gone to, and not played up to
   constructor(element, demo, { params = {}, time = null, play, seed = null, speed = 1, theme = DEFAULT, picture = "stage", watch = element, worker: off = true, sound: loud = null, hint = false, quality = "auto", known = {}, system, scale, as, ...look } = {}) {
     this.demo = demo;
@@ -81074,7 +81280,7 @@ class View {
     this.params = settle(demo, setting ? { [setting]: loud ? "on" : "off", ...params } : params);
     this.theme_ = themeOf(theme);
     this.#units = new Units(demo, { system, scale, as });
-    this.playing = time === null && (play ?? !matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.playing = time === null && (play ?? !calm());
     this.shown = null;
     this.t = 0;
     this.end = demo.clock.end ?? Infinity;
@@ -81096,10 +81302,9 @@ class View {
     if (look.buttons) {
       const { row, bar } = buttons(this, this.main.box, this.#gone.signal, loud !== false);
       this.main.row = row;
-      if (demo.shelves) this.main.bar = bar;
-      this.main.room = 50;
-      if (demo.modes) this.main.head = 50;
+      if (bar) this.main.bar = bar;
     }
+    if (look.hints && look.buttons && look.hands !== false) hintOf(this, this.#gone.signal);
     if (look.caption) {
       const p = make("p", "qmkit-caption", element);
       this.main.box.style.height = "auto";
@@ -81251,6 +81456,28 @@ class View {
     (this.#due.acts ??= []).push([name, ...rest]);
     this.#ask();
   }
+  /** Brings everything back to how the demo opens: its settings, its time, and where it is seen from. Only its sound stays as it is. */
+  restore() {
+    const { sound } = this.demo;
+    const { [sound?.setting]: _, ...first } = settle(this.demo, {});
+    this.probe(null);
+    this.set(first);
+    this.look({ yaw: null, pitch: null, above: 0, closer: 1 });
+    this.reset();
+    if (!calm()) this.play();
+  }
+  /** Whether `restore()` would bring back anything that can be told from here. */
+  get moved() {
+    const { table } = this.main;
+    this.#first ??= Object.entries(settle(this.demo, {})).filter(([name]) => name !== this.demo.sound?.setting);
+    return this.worked || this.#probe !== null || this.#first.some(([name, value]) => value !== this.params[name]) || Boolean(table && (table.touched || table.goal || table.closer > 1));
+  }
+  /** A hand has done something on the picture: it tells "hand" the first time. */
+  handled() {
+    if (this.#handled) return;
+    this.#handled = true;
+    this.#tell("hand");
+  }
   /** While a hand is on the time, playing waits. */
   hold(on) {
     this.#held = on;
@@ -81264,12 +81491,14 @@ class View {
   turn(yaw, pitch = 0) {
     this.main.turn(yaw, pitch);
   }
-  /** Looks from given angles, in radians, and with `above` from 0 to 1 on the way to straight above. */
-  look({ yaw, pitch, above }) {
+  /** Looks from given angles, in radians, with `above` from 0 to 1 on the way to straight above, and `closer` times as close. */
+  look({ yaw, pitch, above, closer }) {
     const { table } = this.main;
     if (!table) return;
     if (yaw !== undefined) table.yaw = yaw;
     if (pitch !== undefined) table.pitch = pitch;
+    if (closer !== undefined) table.closer = closer;
+    if (yaw !== undefined || pitch !== undefined) table.touched = (yaw ?? null) !== null || (pitch ?? null) !== null;
     if (above !== undefined) table.above = table.goal = Math.min(Math.max(+above, 0), 1);
     this.main.dirty = true;
   }
@@ -81420,8 +81649,8 @@ class View {
   }
   /** What shows now as SVG text, at any size and on either theme. */
   still({ theme = this.theme, ...rest } = {}) {
-    const { yaw, pitch, above } = this.main.table ?? {};
-    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, ...rest, theme: themeOf(theme) });
+    const { yaw, pitch, above, closer } = this.main.table ?? {};
+    return drawStill(this.demo, this.shown, { picture: this.#pictured, yaw, pitch, above, closer, ...rest, theme: themeOf(theme) });
   }
   /** What shows now as a PNG picture of any size in pixels, in a Blob: see `picture` in film.js. */
   async picture(options) {
@@ -81463,11 +81692,11 @@ class View {
   }
   #looks({ theme = this.theme, ...rest } = {}) {
     const { main: { table } } = this;
-    return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above }), ...rest, theme: themeOf(theme) };
+    return { picture: this.#pictured, ...within(...this.main.usual), ...(table && { yaw: table.yaw, pitch: table.pitch, above: table.above, closer: table.closer }), ...rest, theme: themeOf(theme) };
   }
   /**
    * Calls `f(view)` on each "frame", on each "play" for starts and stops, on "way" while it works towards a time, on "sound", "theme", "units" and "quality" when
-   * those are changed, and on "gone" when it is destroyed. Returns what stops the calls.
+   * those are changed, on "hand" once a hand has done something on the picture, and on "gone" when it is destroyed. Returns what stops the calls.
    */
   on(type, f) {
     if (!this.#heard.has(type)) this.#heard.set(type, new Set());
@@ -81684,9 +81913,12 @@ function buttons(view, box, signal, heard) {
   let top = null;
   const bar = () => {
     if (!top) {
+      const { label } = demo.params[demo.modes];
+      const asks = plain(typeof label === "function" ? label(view.params) : label);
       top = make("div", `qmkit-buttons qmkit-tools${demo.shelves ? " qmkit-shelves" : line}`, box);
       top.setAttribute("role", "group");
-      top.setAttribute("aria-label", demo.params[demo.modes].label);
+      top.setAttribute("aria-label", asks);
+      make("span", "qmkit-ask", top, `${asks}:`).setAttribute("aria-hidden", "true"); // the group has the same words
     }
     return top;
   };
@@ -81720,7 +81952,7 @@ function buttons(view, box, signal, heard) {
   // The setting that says what a press on the picture does, as a row of its own along the top. Where there are many they stand on `shelves`, of which one is open.
   const go = (value) => (view.set({ [demo.modes]: value }), show());
   const last = {};
-  const shelves = Object.entries(demo.shelves ?? {}).map(([words, values], i) => [add(words, () => go(last[words] ?? values[0]), i ? top.children[0] : make("div", "qmkit-shelf", bar())), words, values]);
+  const shelves = Object.entries(demo.shelves ?? {}).map(([words, values], i) => [add(words, () => go(last[words] ?? values[0]), i ? top.children[1] : make("div", "qmkit-shelf", bar())), words, values]);
   const place = shelves.length ? make("div", "qmkit-shelf qmkit-inner", top) : null;
   const modes = demo.modes ? demo.params[demo.modes].options.map(([value, words]) => [add(words, () => go(value), place ?? bar()), value]) : [];
   const show = () => {
@@ -81818,6 +82050,27 @@ function tellOfLevel(view, signal) {
     tell(view.main, "Drawn more simply, to keep up on this computer. The physics is the same.", signal);
   });
 }
+/** What a hand can do on a picture, written on it until a hand has done something: the picture's own `hint`, or what the kit does by itself. */
+function hintOf(view, signal) {
+  const { main: { box, picture, turns } } = view;
+  const finger = matchMedia("(pointer: coarse)").matches;
+  const usual = turns ? (finger ? `Drag sideways to turn it. Two fingers tip it${picture.closer ? " and bring it closer" : ""}.` : "Drag to turn it.") : picture.touch ? "Drag along the picture to pick a time." : null;
+  const words = () => (typeof picture.hint === "function" ? picture.hint(view.params) : picture.hint === undefined ? usual : picture.hint);
+  const way = make("p", "qmkit-way", box);
+  way.style.margin = "0";
+  const show = () => {
+    const now = words();
+    way.hidden = !now;
+    if (now && way.textContent !== now) way.textContent = now;
+    way.style.bottom = `${view.main.under + 16}px`; // over the buttons
+  };
+  const offs = [view.on("frame", show), view.on("hand", () => {
+    offs.forEach((off) => off());
+    way.style.opacity = "0";
+    const gone = setTimeout(() => way.remove(), 400);
+    signal.addEventListener("abort", () => clearTimeout(gone));
+  })];
+}
 /** Says for a moment that this demo is best with the sound on. */
 const tellOfSound = (main, signal) => tell(main, "Best with sound on. It starts with your first press.", signal);
 /** A few words over the buttons, soon gone. */
@@ -81861,7 +82114,7 @@ const value = (v, params) => (typeof v === "function" ? v(params) : v);
 /** The time a still shows where nobody names one: `demo.print`, or else `demo.still`. */
 const stillTime = (demo, params) => value(demo.print ?? demo.still, params);
 
-/** `still(demo, { params, time, seed, picture, width, height, theme, yaw, pitch, above })`, all of them optional. */
+/** `still(demo, { params, time, seed, picture, width, height, theme, yaw, pitch, above, closer })`, all of them optional. */
 function still(demo, { params, time, seed = 1, theme = "light", ...rest } = {}) {
   const run = new Run(demo, params, { seed });
   run.seek(time ?? stillTime(demo, run.params));
@@ -81881,7 +82134,7 @@ const { themes } = m_demos_kit_style_js;
 const { systemsOf } = m_demos_kit_units_js;
 
 /** What every demo can be given besides its own settings. */
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "sound", "units", "scale", "conventions", "wheel"];
+const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "closer", "sound", "units", "scale", "conventions", "wheel"];
 /** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. `device` is said by theme=device. */
 const PARTS = ["buttons", "caption", "controls", "advanced", "link", "switches", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -81906,7 +82159,7 @@ function split(demo, values, names = OWN) {
   const number = (name, by = 1) => (own[name] === undefined ? undefined : +own[name] * by);
   return {
     params, own, number,
-    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")]].filter(([, v]) => v !== undefined)),
+    angles: Object.fromEntries([["yaw", number("yaw", DEGREE)], ["pitch", number("pitch", DEGREE)], ["above", number("above")], ["closer", number("closer")]].filter(([, v]) => v !== undefined)),
   };
 }
 
@@ -81950,7 +82203,7 @@ function read(demo, search) {
   const ways = conventionsOf(demo);
   const picked = allowed("conventions", (v) => Object.keys(fromText(v)).every((name) => ways.includes(name)), ways.length ? `can be of ${ways.join(" and ")}` : "cannot be chosen in this lab");
   if (picked !== undefined) options.as = valid(fromText(picked));
-  for (const name of ["yaw", "pitch", "above"]) if (numeric(name) !== undefined) options[name] = angles[name];
+  for (const name of ["yaw", "pitch", "above", "closer"]) if (numeric(name) !== undefined) options[name] = angles[name];
   return {
     options: Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined)),
     parts: { ...Object.fromEntries(PARTS.filter((name) => own[name] !== undefined).map((name) => [name, yes(own[name])])), ...(own.theme === "device" && { device: true }) },
@@ -82039,9 +82292,9 @@ const m_demos_kit_advanced_js = (() => {
 // The part of a panel for those who want more of a demo: the settings that it has set apart, its clock and its chances, the numbers as code
 // reads them, and its settings as text, to take elsewhere. It is made from what every demo has, so none has to do anything for it.
 
-const { controls, make, put, typing } = m_demos_kit_controls_js;
+const { controls, make, put, staying, typing } = m_demos_kit_controls_js;
 const { asText, conventionsOf, fromText, valid } = m_demos_kit_conventions_js;
-const { choice, usual } = m_demos_kit_define_js;
+const { choice, holds, usual } = m_demos_kit_define_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
 const { letters } = m_demos_kit_tex_js;
 
@@ -82069,7 +82322,7 @@ function how({ using, params, demo }) {
 function seen({ main: { table }, shown }) {
   if (!table || table.yaw === null || !shown) return [];
   const home = table.start ?? {};
-  return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).map(([k, v]) => [k, v]).concat(table.goal ? [["above", 1]] : []);
+  return [["yaw", table.yaw], ["pitch", table.pitch]].filter(([k, v]) => Math.abs(v - (home[k] ?? v)) > 1e-3).concat(table.goal ? [["above", 1]] : [], table.closer > 1 ? [["closer", +table.closer.toFixed(2)]] : []);
 }
 /** Which picture it shows, if not the main one. */
 const pictured = ({ demo, main }) => Object.keys(demo.pictures).slice(1).filter((name) => demo.pictures[name] === main.picture).map((name) => ["picture", name]);
@@ -82085,7 +82338,7 @@ const SITE = "https://tonyxtyan.github.io/QMKit/embed/";
 /** What `view` shows as names and values, as an address or a slide has them. */
 const pairs = (view) => [
   ...kept(view), ...(view.playing ? [] : [["time", tidy(view.t)]]), ["seed", view.seed], ...pictured(view),
-  ...seen(view).map(([k, v]) => [k, k === "above" ? v : Math.round(v / DEGREE)]),
+  ...seen(view).map(([k, v]) => [k, ["yaw", "pitch"].includes(k) ? Math.round(v / DEGREE) : v]),
 ];
 /**
  * What `view` shows as the part of an address after the ?, for the page of the lab itself: demos/page.js reads it. It names the units in any case, or whoever opens it would see their own choice.
@@ -82160,6 +82413,7 @@ function advanced(view, parent) {
     make("h3", "", time, "Time and chance");
     const speeds = { speed: choice("Speed", SPEEDS, 1) };
     controls(form(speeds, () => ({ speed: view.speed }), ({ speed }) => (view.speed = speed), (type, f) => view.on(type, f)), time);
+    if (demo.clock && holds(demo)) staying(view, time);
     const steps = make("div", "buttons inline", time);
     button(steps, "One step back", () => view.step(-1));
     button(steps, "One step on", () => view.step(1));
@@ -82435,6 +82689,7 @@ const { conventionsOf } = m_demos_kit_conventions_js;
 const { defaults } = m_demos_kit_define_js;
 const { read } = m_demos_kit_given_js;
 const { saving } = m_demos_kit_saving_js;
+const { calm } = m_demos_kit_style_js;
 const { letters } = m_demos_kit_tex_js;
 const { lendUnits } = m_demos_kit_units_js;
 
@@ -82476,15 +82731,15 @@ function fromFile(view, text) {
   if (it.kit !== KIT || it.lab !== demo.name) throw new Error(`This setup is for another lab, ${String(it.lab).slice(0, 40)} in ${String(it.kit).slice(0, 20)}.`);
   const { format, version, kit, lab, settings, hand, ...rest } = it;
   const { options, wrong } = read(demo, new URLSearchParams(Object.entries({ ...settings, ...rest }).map(([name, value]) => [name, String(value)])));
-  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0 } = options;
+  const { params, time, seed, system, scale, as, yaw = null, pitch = null, above = 0, closer = 1 } = options;
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
   if (demo.units || conventionsOf(demo).length) lendUnits(view, { system: system ?? demo.units?.own.id, scale, as });
-  const plays = time === undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches; // as it would from a link
+  const plays = time === undefined && !calm(); // as it would from a link
   view.probe(null); // it no longer stays at a time of its own
   if (!plays) view.pause();
   view.reset({ seed: seed ?? null });
-  view.look({ yaw, pitch, above });
+  view.look({ yaw, pitch, above, closer });
   if (demo.byHand?.fits(hand)) view.act(demo.byHand.act, hand);
   else if (hand !== undefined) wrong.push("hand");
   if (plays) view.play();

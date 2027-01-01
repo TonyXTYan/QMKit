@@ -280,15 +280,14 @@ function across({ angle: { yaw, pitch, closer }, w, h }) {
   return closely(camera({ target: [0, 0, 0], yaw, pitch, distance, aspect: lens[0] / lens[1], fov: 2 * Math.atan(lens[1]) }), closer).matrix;
 }
 
-const near = (by) => Math.min(Math.max(by, 1), 6); // from as it is at first to six times as large
 /** Where a picture is seen from: its own first view, turned by hand or by the page, or straight from above. */
 export class Turntable {
   yaw = null;
   pitch = null;
   above = 0; // on the way from 0, the turned view, to 1
   goal = 0;
-  closer = 1; // how many times as large as it is at first
-  touched = false; // whether a hand has turned it or brought it closer
+  #closer = 1;
+  touched = false; // whether it is turned another way than it starts, by a hand or by what somebody asked for
   constructor({ low = 0.12, high = 1.45 }) {
     Object.assign(this, { low, high });
   }
@@ -298,11 +297,17 @@ export class Turntable {
     this.pitch = Math.min(Math.max(this.pitch + dy, this.low), this.high);
     return true;
   }
+  /** How many times as large as it is at first, from 1 to 6 whatever it is given: an address can have anything in it. */
+  get closer() {
+    return this.#closer;
+  }
+  set closer(by) {
+    this.#closer = by > 1.001 ? Math.min(by, 6) : 1;
+  }
   /** Brings it `by` times as close. True if that changed anything. */
   nearer(by) {
     const was = this.closer;
-    this.closer = near(was * by);
-    if (Math.abs(this.closer - 1) < 1e-3) this.closer = 1;
+    this.closer = was * by;
     return this.closer !== was;
   }
   /** Moves on towards the view it is going to. True while it is on the way. */
@@ -317,7 +322,7 @@ export class Turntable {
     this.yaw ??= home.yaw;
     this.pitch ??= home.pitch;
     const s = this.above * this.above * (3 - 2 * this.above);
-    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s, closer: near(this.closer) };
+    return { yaw: this.yaw * (1 - s) + (home.above ?? 0) * s, pitch: this.pitch * (1 - s) + (Math.PI / 2 - 2e-4) * s, flat: s, closer: this.closer };
   }
 }
 

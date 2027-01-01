@@ -88,10 +88,33 @@ test("how close it is goes along in a link and in a picture, and nothing strange
   assert.doesNotMatch(asLink(view), /closer/);
   view.destroy();
   assert.equal(new Turntable({}).angles({ yaw: 0, pitch: 1 }).closer, 1);
-  for (const [given, shown] of [[99, 6], [-3, 1]]) assert.equal(Object.assign(new Turntable({}), { closer: given }).angles({ yaw: 0, pitch: 1 }).closer, shown);
+  for (const [given, shown] of [[99, 6], [-3, 1], [0, 1], [NaN, 1], [Infinity, 6], [0.2, 1], ["2", 2]]) assert.equal(Object.assign(new Turntable({}), { closer: given }).angles({ yaw: 0, pitch: 1 }).closer, shown);
   const hydrogen = find("hydrogen"), cloud = hydrogen.pictures.stage;
   assert.ok(cloud.closer && find("tunnelling").pictures.stage.closer && !find("bloch").pictures.stage.closer);
   assert.equal(table.closer, 1);
+  for (const given of ["0", "-3", "NaN", "Infinity", "1e99", "two"]) {
+    const { options } = read(find("bloch"), `?closer=${given}`);
+    const it = await open(ball({ closer: true }), options);
+    assert.ok(it.table.closer >= 1 && it.table.closer <= 6, given);
+    it.view.look({ closer: 1 });
+    assert.equal(it.table.angles({ yaw: 0, pitch: 1 }).closer, 1, given);
+    it.view.look({ closer: 2 });
+    assert.equal(it.table.closer, 2, given);
+    it.view.destroy();
+  }
+});
+test("Start over shows too where a link alone has the picture turned or closer", async () => {
+  for (const search of ["?closer=2.5&play=off", "?yaw=40", "?pitch=20&play=off", "?above=1"]) {
+    const { view, table } = await open(ball({ closer: true, above: true }), read(find("bloch"), search).options);
+    controls(view, $("c"));
+    const back = press(view, "Start over");
+    assert.ok(!back.hidden && view.moved, search);
+    back.click();
+    assert.ok(back.hidden && !view.moved, search);
+    await pass(2);
+    assert.deepEqual([table.closer, table.goal], [1, 0]);
+    view.destroy();
+  }
 });
 test("a cloud twice as close is the middle of the same cloud, twice as large", () => {
   const n = 24, block = new Float32Array(2 * n ** 3);
@@ -197,7 +220,9 @@ test("every hint is a sentence or two, for every setting of a lab", () => {
   }
 });
 
-const press = (view, words) => $("c").querySelectorAll("button").find((b) => b.textContent === words);
+function press(view, words) {
+  return $("c").querySelectorAll("button").find((b) => b.textContent === words);
+}
 test("Start over shows once something is changed, and brings back every setting, the view and the start of the run", async () => {
   const { view, table } = await open(ball({ closer: true }));
   controls(view, $("c"));
@@ -331,5 +356,21 @@ test("what a finger sets on a picture is written beside the finger, and not for 
     assert.notEqual(view.params, was);
     assert.equal(seen > 0, pointerType === "touch");
     view.destroy();
+  }
+});
+
+test("a lab rests where the page has less motion, and plays where it has the usual one, whatever the device says", async () => {
+  try {
+    for (const [motion, plays] of [["less", false], ["usual", true]]) {
+      document.documentElement = { dataset: { motion } };
+      const { view } = await open("bell", { play: undefined });
+      assert.equal(view.playing, plays);
+      view.pause();
+      view.restore();
+      assert.equal(view.playing, plays, "after Start over too");
+      view.destroy();
+    }
+  } finally {
+    delete document.documentElement;
   }
 });

@@ -13,6 +13,7 @@ import { conventionsOf } from "./conventions.js";
 import { defaults } from "./define.js";
 import { read } from "./given.js";
 import { saving } from "./saving.js";
+import { calm } from "./style.js";
 import { letters } from "./tex.js";
 import { lendUnits } from "./units.js";
 
@@ -58,7 +59,7 @@ export function fromFile(view, text) {
   const { [demo.sound?.setting]: heard } = view.params; // a file that says nothing of its sound turns none on
   view.set({ ...defaults(demo), ...(heard !== undefined && { [demo.sound.setting]: heard }), ...params });
   if (demo.units || conventionsOf(demo).length) lendUnits(view, { system: system ?? demo.units?.own.id, scale, as });
-  const plays = time === undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches; // as it would from a link
+  const plays = time === undefined && !calm(); // as it would from a link
   view.probe(null); // it no longer stays at a time of its own
   if (!plays) view.pause();
   view.reset({ seed: seed ?? null });
