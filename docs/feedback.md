@@ -1,6 +1,6 @@
 # Measurement and feedback
 
-Watch an atom, work out where it is, and push it back. Two questions decide how well that goes: what a look says, and what it does to the atom. This page derives both from one assumption, shows how `lindblad.monitor` and `feedback.oscillator` turn them into steps, and finds the force and the strength that cool best. [Feedback cooling](https://tonyxtyan.github.io/QMKit/demo/feedback-cooling/) and [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/) show it at work.
+Watch an atom, work out where it is, and push it back. Two questions decide how well that goes: what a look says, and what it does to the atom. This page derives both from one assumption, shows how `lindblad.monitor` and `feedback.oscillator` turn them into steps, and finds the force and the strength that cool best. [Feedback cooling](https://tonyxtyan.github.io/QMKit/lab/feedback-cooling/) and [Calming a condensate](https://tonyxtyan.github.io/QMKit/lab/calm-condensate/) show it at work.
 
 ```python
 import math
@@ -345,7 +345,7 @@ watch = LindbladMonitor[h, {Sqrt[0.1] x, Sqrt[0.1] x}, 0.05, {0.6, 0}, {-x}];
 Re[DensityExpect[rho, #]] & /@ {x, h}                       (* {0.1616, 0.5505} *)
 ```
 
-They differ by $1\cdot10^{-5}$ here and by $2\cdot10^{-6}$ at $dt = 0.02$: that is the matrix step, since the other is exact. The matrix costs the cube of its size for each step. It is for what is not Gaussian, such as a [cat](https://tonyxtyan.github.io/QMKit/demo/cat/), a spin, or a trap that is not a parabola.
+They differ by $1\cdot10^{-5}$ here and by $2\cdot10^{-6}$ at $dt = 0.02$: that is the matrix step, since the other is exact. The matrix costs the cube of its size for each step. It is for what is not Gaussian, such as a [cat](https://tonyxtyan.github.io/QMKit/lab/cat/), a spin, or a trap that is not a parabola.
 
 ## In each language
 
@@ -399,7 +399,7 @@ All five languages have to give the same reference values. [Accuracy and tests](
 
 - **A delay.** The force answers the record at once. In a laboratory it comes late, and before the delay reaches a quarter of a turn the push that was meant to brake goes along with the motion.
 - **A force with a limit.** The best force is best for a price on its square, not for a largest value.
-- **Many modes.** [Calming a condensate](https://tonyxtyan.github.io/QMKit/demo/calm-condensate/) is one classical wave with noise put in, and says so. Atoms lost from it, and correlations between them, need more.
+- **Many modes.** [Calming a condensate](https://tonyxtyan.github.io/QMKit/lab/calm-condensate/) is one classical wave with noise put in, and says so. Atoms lost from it, and correlations between them, need more.
 - **Clicks with a reference beam.** `trajectory` has [clicks](small-systems.md#single-runs), and `monitor` has the limit of many.
 
 ## Reading

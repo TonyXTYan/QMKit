@@ -1,6 +1,6 @@
 # Entangled by gravity
 
-[Entangled by gravity](https://tonyxtyan.github.io/QMKit/demo/gravity-entanglement/) holds two masses, each in two places at once, with nothing between them but gravity, and follows how entangled they become.
+[Entangled by gravity](https://tonyxtyan.github.io/QMKit/lab/gravity-entanglement/) holds two masses, each in two places at once, with nothing between them but gravity, and follows how entangled they become.
 This page has the formulas, what the pictures show, what stands in the way of a real experiment, and what such an experiment would and would not prove. The code is `demos/parts/gravity.js`.
 
 Nobody has done this. The experiment was proposed in 2017 by [Bose and others](https://arxiv.org/abs/1707.06050) and by [Marletto and Vedral](https://arxiv.org/abs/1707.06036).

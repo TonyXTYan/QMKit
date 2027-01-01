@@ -1,6 +1,6 @@
 # Noether's theorem, taken apart
 
-This page derives what the [Noether lab](https://tonyxtyan.github.io/QMKit/demo/noether/) shows. Its first step is a ball of mass $m$ that slides without friction on a floor
+This page derives what the [Noether lab](https://tonyxtyan.github.io/QMKit/lab/noether/) shows. Its first step is a ball of mass $m$ that slides without friction on a floor
 whose height is an energy $V$.
 
 ## The theorem as it is used here

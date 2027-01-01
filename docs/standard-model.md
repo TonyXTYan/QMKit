@@ -1,6 +1,6 @@
 # Standard Model Feynman diagrams
 
-[Standard Model Feynman diagrams](https://tonyxtyan.github.io/QMKit/demo/standard-model/) has every particle and every vertex of the Standard Model, and a board to put diagrams together on. Each diagram stands for a complex number, and the lab works it out from the diagram itself.
+[Standard Model Feynman diagrams](https://tonyxtyan.github.io/QMKit/lab/standard-model/) has every particle and every vertex of the Standard Model, and a board to put diagrams together on. Each diagram stands for a complex number, and the lab works it out from the diagram itself.
 This page has the rules with their signs, how the numbers come about, what they were checked against, and where they stop being right.
 
 ## In the lab

@@ -11,7 +11,8 @@ For AI agents, and for anyone new to the code. The [README](README.md) says what
 - **Signs, factors and geometry** are fixed in [`spec/conventions.md`](spec/conventions.md). Arguments are plain numbers, `m` and `hbar` are 1 unless given, and nothing reads a global setting.
 - **Wolfram is an extra.** Everything builds, runs and passes its tests without it. What only Wolfram gives has to be named as such: [`wolfram/README.md`](wolfram/README.md).
 - **`dist/` is made** from `js/` and `demos/` by `node tools/bundle.mjs`. Run it after a change to either, and commit both.
-- **Addresses are public.** `demo/<name>/`, `embed/<name>/?setting=…`, `docs/<page>/` and the names of labs and settings are used on other pages and slides, so they stay.
+- **Addresses are public.** `lab/<name>/`, `embed/<name>/?setting=…`, `docs/<page>/` and the names of labs and settings are used on other pages and slides, so they stay.
+  Labs were at `demo/<name>/` until January 2027. The build still writes a page there for each, which goes on to the new address with its settings. Link to `lab/`.
   `tests/docs/public-names.json` keeps the list.
 - **Big files stay off `main`.** Thumbnails, clips, the live film and the results of long runs, such as the lattice QCD ones, go on the branch
   [`assets-only`](https://github.com/TonyXTYan/QMKit/tree/assets-only), which has a root of its own, and `assets-only.lock` names the commit of it that the site takes.
@@ -22,8 +23,8 @@ For AI agents, and for anyone new to the code. The [README](README.md) says what
 
 ## Labs
 
-What the site shows are **labs**. In code, file names and addresses each is still a `demo`, its first name, because other projects use those. So write "lab" in whatever a person reads
-on a page, in the guides or in a message, and leave `demos/`, `demo/<name>/`, `define(demo)` and `qmkit-demos.js` as they are. For a room with instruments, write "laboratory".
+What the site shows are **labs**. In code and file names each is still a `demo`, its first name, because other projects use those. So write "lab" in whatever a person reads
+on a page, in the guides or in a message, and leave `demos/`, `define(demo)` and `qmkit-demos.js` as they are. For a room with instruments, write "laboratory".
 
 One file in `demos/`, called by its name, and a line in each list of `demos/all.js`. Its page follows from that, with a link to the documentation, for which `tools/guides.mjs` needs a line.
 [`docs/demos.md`](docs/demos.md#writing-a-lab) is the guide, with the rules that keep a lab usable elsewhere: chance only from `random`, the library only by way of `kit/qm.js`, colours only from the theme.

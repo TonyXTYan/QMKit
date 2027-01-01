@@ -1,6 +1,6 @@
 # Fourier flight: a playable time-of-flight instrument
 
-[Fourier flight](https://tonyxtyan.github.io/QMKit/demo/fourier-flight/) is a lab, and `js/free-flight.js` the module under it. Both deliberately describe the continuous spatial Fourier transform, not the finite-register quantum-circuit QFT. A normalized complex matter-wave preparation can be painted in either plane. Momentum probabilities remain invariant during free flight; a remote position measurement approaches that momentum distribution once the source's finite extent becomes negligible in the scaled detector coordinates.
+[Fourier flight](https://tonyxtyan.github.io/QMKit/lab/fourier-flight/) is a lab, and `js/free-flight.js` the module under it. Both deliberately describe the continuous spatial Fourier transform, not the finite-register quantum-circuit QFT. A normalized complex matter-wave preparation can be painted in either plane. Momentum probabilities remain invariant during free flight; a remote position measurement approaches that momentum distribution once the source's finite extent becomes negligible in the scaled detector coordinates.
 
 ## The module
 

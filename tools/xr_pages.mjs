@@ -16,7 +16,7 @@ import { FAILED, css as shared, failed } from "./pages/parts.mjs";
 
 const safe = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const page = (scene, its = around({ key: `xr/${scene.name}`, home: "../../#webxr", demosAt: "../../demo/", xr: "../", docs: "../../docs/" })) => `<!DOCTYPE html>
+const page = (scene, its = around({ key: `xr/${scene.name}`, home: "../../#webxr", demosAt: "../../lab/", xr: "../", docs: "../../docs/" })) => `<!DOCTYPE html>
 <html lang="en" data-kit="QMKit">
 <head>
 <meta charset="utf-8">
@@ -25,7 +25,7 @@ const page = (scene, its = around({ key: `xr/${scene.name}`, home: "../../#webxr
 <meta name="description" content="${safe(scene.line)}">
 ${dressed}
 ${fonts()}
-<link rel="stylesheet" href="../demo/style.css">
+<link rel="stylesheet" href="../lab/style.css">
 <link rel="stylesheet" href="../style.css">
 </head>
 <body data-scene="${scene.name}">
@@ -52,8 +52,8 @@ ${its.below}
 
 const out = process.argv[2];
 if (!out) throw new Error("usage: node tools/xr_pages.mjs OUT");
-mkdirSync(join(out, "demo"), { recursive: true });
-writeFileSync(join(out, "demo/style.css"), `${sheet(fileURLToPath(new URL("../demos/style.css", import.meta.url)))}\n${shared()}`);
+mkdirSync(join(out, "lab"), { recursive: true });
+writeFileSync(join(out, "lab/style.css"), `${sheet(fileURLToPath(new URL("../demos/style.css", import.meta.url)))}\n${shared()}`);
 for (const scene of scenes) {
   mkdirSync(join(out, scene.name), { recursive: true });
   writeFileSync(join(out, scene.name, "index.html"), ahead(page(scene), join(out, scene.name), [`../${scene.name}.js`]));

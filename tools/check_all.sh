@@ -78,6 +78,7 @@ step "Every demo, the kit, the pages"
 node --test $(ls tests/js/demos/*.test.mjs | grep -v bragg) tests/js/{kit,quality,units,conventions,glow,tex,share,choices,advanced,sound,style,touch,hands,keys,gallery,offline,xr}.test.mjs
 step "The work of a frame";             node tests/js/pace.test.mjs
 step "Documentation: pages and links";  site="$(mktemp -d)"; tools/build_site.sh "$site"; rm -r "$site"; node tests/docs/pages.test.mjs
+step "Old addresses go on to the new";    node --test tests/js/moved.test.mjs
 step "Documentation: what others copy"; node tests/docs/embed.test.mjs
 fi
 
