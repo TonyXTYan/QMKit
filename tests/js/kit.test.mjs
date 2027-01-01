@@ -11,6 +11,7 @@ import vm from "node:vm";
 import { $, frames, observers, parse, run as pass, settle } from "./page.mjs";
 import { choice, define, demos, draw, mount, range, run, still } from "../../demos/index.js";
 import { serve } from "../../demos/kit/worker.js";
+import { defaults } from "../../demos/kit/define.js";
 import { component } from "../../demos/texcast.js";
 import { Gathered } from "../../demos/kit/gathered.js";
 import { within } from "../../demos/kit/pictures.js";
@@ -212,6 +213,31 @@ test("on a TeXCast slide it follows the steps, turns when dragged, and goes when
   free.update({ play: "off" });
   assert.equal(free.view.playing, false);
   free.destroy();
+});
+
+test("on the way back through a deck a lab is as it was: its settings, whether it plays, its angles, and the view that scripts get", async () => {
+  const box = { width: 80, height: 50 }, cat = demos.find((d) => d.name === "cat"), usual = defaults(cat).alpha;
+  const it = component(cat).mount($("a"), {}, box);
+  await shown();
+  assert.ok(it.view.playing);
+  it.update({ time: 1, alpha: 3 });
+  await it.view.settled();
+  assert.deepEqual([it.view.playing, it.view.t, it.view.params.alpha], [false, 1, 3]);
+  it.update({});
+  await it.view.settled();
+  assert.deepEqual([it.view.playing, it.view.params.alpha], [true, usual]);
+  it.update({ time: 1 });
+  it.update({ play: "off" });
+  assert.equal(it.view.playing, false, "unless the slide says that it rests");
+  const first = it.view;
+  it.update({ play: "off", seed: 2 });
+  await shown();
+  assert.ok(first.gone && it.view !== first && !it.view.gone);
+  it.update({ play: "off", seed: 2, yaw: 40 });
+  const turned = it.view;
+  it.update({ play: "off", seed: 2 });
+  assert.notEqual(it.view, turned, "it looks from where it did at first");
+  it.destroy();
 });
 
 test("a time and a setting that glide together on a slide are both followed on the way", async () => {
