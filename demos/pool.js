@@ -504,6 +504,7 @@ const hand = {
     keep.draft = null;
     return true;
   },
+  keys: { " ": "Strike, and then look" },
   /** Arrow keys turn and lengthen the line, Enter strikes, and with the balls spread out Enter looks. */
   key(key, state, view) {
     const { frame, keep } = state;

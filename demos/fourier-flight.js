@@ -175,6 +175,7 @@ const hand={
   },
   up(p,{keep},view){if(!keep.draft)return false;keep.draft=null;view.hold(false);return true;},
   cancel(p,{keep},view){keep.draft=null;view.hold(false);return true;},
+  keys: { " ": "Put the brush down, or lift it" },
   // Without a pointer: 1 and 2 bring a brush to one of the planes, the arrows move it, the space bar puts it down and lifts it again,
   // and Escape takes it away. The arrows are for the time while there is none.
   key(key,state,view){

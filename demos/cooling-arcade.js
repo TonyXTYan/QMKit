@@ -56,6 +56,7 @@ const hand = gentle({
     keep.held = null;
     return true;
   },
+  keys: { " ": "Start a round", w: "More power", s: "Less power" },
   /** Up and down arrows tune the laser, left and right the field, W and S the power, and Enter starts. */
   key(key, state, view) {
     const { params } = view;

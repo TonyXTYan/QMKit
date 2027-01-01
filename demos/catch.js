@@ -183,6 +183,7 @@ const hand = {
     keep.cursor = null;
     return true;
   },
+  keys: { " ": "Squeeze the trap, or let go" },
   /** Arrow keys lead the trap, the space bar squeezes until it is pressed again, and Enter sends the next electron. */
   key(key, state, view) {
     const { frame } = state;

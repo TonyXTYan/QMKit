@@ -367,6 +367,7 @@ const hand = {
     keep.near = keep.lit = null;
     release(keep, view);
   },
+  keys: { " ": "Take hold of the chosen entry, or let go" },
   /** The arrow keys go from entry to entry. Enter takes hold of one, the arrow keys then pull it, and Enter lets go. */
   key(key, state, view) {
     const { frame, keep, params } = state;

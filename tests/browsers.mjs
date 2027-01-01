@@ -100,6 +100,36 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     await until(async () => (n = await colours(page, await stage(page).screenshot())) > 12, () => `the picture has ${n} colours`, 45000);
     return n;
   };
+  /** No words of a lab may lie over others, in its panel, on its buttons or in the bar. What a box that scrolls leaves out is not there, and formulas are set as they need to be. */
+  const clear = async (page, where = "") => {
+    const over = await page.evaluate(() => {
+      const all = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode());) {
+        const it = node.parentElement;
+        if (!node.data.trim() || !it.closest(".demo, .labbar") || it.closest("math, .tex, option, script, style, svg, .skip") || !it.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) {
+          let [l, t, x, y] = [r.left, r.top, r.right, r.bottom];
+          const mid = (y - t) * 0.22; // a line is higher than its letters
+          [t, y] = [t + mid, y - mid];
+          for (let e = it; e && e !== document.body; e = e.parentElement) {
+            const { overflowX, overflowY } = getComputedStyle(e);
+            if (overflowX === "visible" && overflowY === "visible") continue;
+            const b = e.getBoundingClientRect();
+            [l, t, x, y] = [Math.max(l, b.left), Math.max(t, b.top), Math.min(x, b.right), Math.min(y, b.bottom)];
+          }
+          if (x - l > 2 && y - t > 2) all.push({ words: node.data.trim().slice(0, 40), node, l, t, x, y });
+        }
+      }
+      const out = new Set();
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+        if (a.node !== b.node && Math.min(a.x, b.x) - Math.max(a.l, b.l) > 3 && Math.min(a.y, b.y) - Math.max(a.t, b.t) > 3) out.add(`"${a.words}" and "${b.words}"`);
+      }));
+      return [...out].slice(0, 5);
+    });
+    assert.deepEqual(over, [], `${where}words lie over each other: ${over.join("; ")}`);
+  };
   const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
   /** The Tab key comes to all that a hand can press. WebKit leaves out links and buttons unless somebody asks for them in its settings, so this is for Chromium. */
   const reached = async (page) => {
@@ -118,6 +148,10 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     await visit(LAB(name), name, async (page) => {
       await drawn(page);
       await reached(page);
+      for (const tab of [null, ...await page.locator(".groups button").all()]) {
+        await tab?.click();
+        await clear(page, tab ? `${await tab.innerText()}: ` : "");
+      }
     });
     await visit(`${LAB(name)}explained/`, `${name}-explained`, async (page) => {
       assert.ok(await page.getByRole("heading", { name: "What it leaves out, and where it stops" }).isVisible());
@@ -146,6 +180,38 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     await page.reload({ waitUntil: "load" });
     await drawn(page);
     assert.equal(await hint.count(), 0, "a hand that knows the lab is not told again");
+  });
+  // A lab with guided walkthroughs: each is gone through to its end, and its words can be read at every step.
+  for (const k of [1, 2, 3, 4]) await visit(LAB("quantum-measurement"), `walkthrough-${k}`, async (page) => {
+    await drawn(page);
+    if (engine === "chromium" && k === 1) { // the keys, before anything has been clicked
+      await button(page, "Pause").waitFor();
+      await page.keyboard.press("p");
+      await button(page, "Play").waitFor();
+      await page.keyboard.press("p");
+      await page.keyboard.press("Space");
+      await page.locator(".numbers", { hasText: /1 of \d+/ }).waitFor();
+      await page.keyboard.press("r");
+      await page.locator(".numbers", { hasText: /0 of \d+/ }).waitFor();
+      await button(page, "Pause").waitFor();
+    }
+    const box = page.locator(".qm-now"), list = page.locator("select.qm-walks");
+    const wide = await list.evaluate((it) => it.clientWidth / it.closest(".controls").clientWidth);
+    assert.ok(wide > 0.9, `the list of walkthroughs is as wide as the panel: ${wide}`);
+    await list.selectOption({ index: k });
+    for (let i = 1; ; i++) {
+      await until(async () => !(await box.locator(".qm-row button").nth(1).isDisabled()), "the step is there");
+      await clear(page, `step ${i}: `);
+      const [it, says] = [box.locator(".qm-row button").nth(1), await box.locator(".qm-step").innerText()];
+      const [line, title] = [await box.locator(".qm-step").boundingBox(), await box.locator("h3").boundingBox()];
+      assert.ok(line.y + line.height <= title.y + 1, `${says}: the title stands under the line over it`);
+      if (i === 1 || i === 4) await page.screenshot({ path: join(shots, `walkthrough-${k}-${i}-${screen}.png`) });
+      const does = await it.innerText();
+      await it.click();
+      if (does === "Finish") break;
+      assert.ok(i < 40, "it comes to an end");
+    }
+    assert.equal(await box.locator(".qm-step").isVisible(), false);
   });
   // No full screen, as on an iPhone: the picture fills the window, and the buttons over it go and come.
   await visit(LAB(PLAYS), "filled", async (page) => {

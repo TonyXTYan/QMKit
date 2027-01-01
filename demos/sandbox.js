@@ -198,6 +198,7 @@ const hand = {
     keep.draft = null;
     return true;
   },
+  keys: { " ": "Put the pen down, or lift it" },
   /** The arrow keys move the pointer, and Enter or the space bar puts it down and lifts it. */
   key(key, state, view) {
     const { frame, keep } = state;

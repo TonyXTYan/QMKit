@@ -257,6 +257,7 @@ const hand = {
     keep.at = null;
     return true;
   },
+  keys: { " ": "Pick the chosen row" },
   /** Up and down go from row to row, Enter or the space bar presses, and a number picks its row at once. */
   key(key, state, view) {
     const { keep, frame: { options } } = state;

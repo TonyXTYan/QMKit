@@ -312,6 +312,11 @@ small:empty, small[hidden] { display: none; }
   [data-look="academic"] .share .news { font-size: 14px; }
   [data-look="academic"] .share .news button { min-height: 28px; font-size: 14px; }
 }
+/* The keys of a lab, for a device that has some. */
+.shortcuts dl { margin: 0; }
+.shortcuts dd { text-align: right; }
+.shortcuts kbd { display: inline-block; min-width: 1.9em; padding: 1px 7px; font: 13px/1.5 var(--mono); text-align: center; color: var(--ink); border: 1px solid var(--edge); border-radius: 5px; }
+@media (hover: none) and (pointer: coarse) { .shortcuts { display: none; } }
 details { border-bottom: 1px solid var(--line); }
 summary { padding: 14px 0; cursor: pointer; }
 summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }

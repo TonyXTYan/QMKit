@@ -321,6 +321,7 @@ const hand = {
     keep.at = null;
     return true;
   },
+  keys: { " ": "Press the chosen square" },
   /** Arrow keys go from square to square, or from one way of settling to the other. Enter or the space bar presses, and Escape lets go. */
   key(key, state, view) {
     const { keep, frame: { loop } } = state;
