@@ -182,6 +182,17 @@ test("the choices on a picture have their question before them, once for the eye
   }
 });
 
+test("the choices on a picture stand there alone, and in the panel where the picture has no buttons", async () => {
+  for (const [buttons, there] of [[true, 0], [false, 1]]) {
+    const { view, box } = await open("epr", { buttons });
+    controls(view, $("c"));
+    const { modes } = view.demo;
+    assert.equal(box.querySelectorAll(".qmkit-ask").length, 1 - there);
+    assert.equal($("c").querySelectorAll("fieldset").filter((it) => it.querySelectorAll("input").some((one) => one.dataset.param === modes)).length, there);
+    view.destroy();
+  }
+});
+
 test("a hint says what a hand can do until a hand has done it", async () => {
   const seen = async (name, more) => {
     const { view, canvas, box } = await open(name, { hints: true, ...more });
