@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-4
+  group: trial-5
   cancel-in-progress: true
 jobs:
   trial:
@@ -17,13 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: first-very-slow, file: new, RUNS: 30, PAR: 3, SLOW: 1500 }
-          - { name: last-very-slow-a, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
-          - { name: last-very-slow-b, file: last, RUNS: 40, PAR: 2, SLOW: 1000 }
-          - { name: last-slow, file: last, RUNS: 50, PAR: 3, SLOW: 500 }
-          - { name: last-plain, file: last, RUNS: 50, PAR: 1, SLOW: 0 }
-          - { name: last-load, file: last, RUNS: 60, PAR: 4, SLOW: 0, BURN: 4 }
-          - { name: last-broken, file: last, RUNS: 2, PAR: 2, SLOW: 0, BREAKS: plain-worker old-stays never-takes-over no-way-on-offline lab-script-gone no-forwarding }
+          - { name: hang-a, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
+          - { name: hang-b, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
+          - { name: hang-c, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
+          - { name: hang-d, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
+          - { name: hang-e, file: last, RUNS: 45, PAR: 3, SLOW: 2500 }
+          - { name: hang-f, file: last, RUNS: 45, PAR: 3, SLOW: 800 }
     env:
       RUNS: ${{ matrix.RUNS }}
       PAR: ${{ matrix.PAR }}

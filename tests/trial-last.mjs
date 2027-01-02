@@ -78,6 +78,7 @@ async function moved(browser, { n = 0, lowest, drawn, say }) {
   const diary = [], t0 = Date.now(), note = (w) => diary.push(`${((Date.now() - t0) / 1000).toFixed(2)} ${w}`);
   const { server: its, base: home } = await serve((path) => {
     if (path.includes("said/")) { note(`${path.split("/").at(-2)} worker hears keep`); return { path, none: true }; }
+    if (time === "since" && /thumbs|files.json/.test(path)) note(`server is asked for ${path.slice(AT.length)}`);
     if (path.endsWith("sw.js") || path.endsWith("bloch/")) note(`asked for ${path.slice(AT.length)} ${time}`);
     if (time === "away") return null;
     if (time === "since") {
@@ -105,6 +106,9 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: "dark" }), page = await context.newPage(), wrong = [], been = [];
+  const open = new Map(), short = (r) => `${r.serviceWorker() ? "by a worker: " : ""}${r.url().replace(home, "")}`;
+  context.on("request", (r) => { open.set(r, ((Date.now() - t0) / 1000).toFixed(2)); });
+  for (const end of ["requestfinished", "requestfailed"]) context.on(end, (r) => { if (time === "since" && /thumbs|files.json/.test(r.url())) note(`${end} ${short(r)} begun ${open.get(r)}`); open.delete(r); });
   page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
   page.on("framenavigated", (frame) => been.push(frame.url().replace(home, "")));
   const kept = () => page.evaluate(async () => (await Promise.all((await caches.keys()).filter((name) => name.startsWith("physics-kits-offline ")).map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)))).flat()).then((all) => all.map((url) => url.replace(home, "")));
@@ -173,6 +177,10 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
     await drawn(page);
     await front();
   } catch (e) { wrong.push(e.message); }
+  if (wrong.length && time === "since") {
+    for (const [r, at] of open) note(`STILL OPEN since ${at}: ${short(r)}`);
+    note(await Promise.race([wait(3000).then(() => "no answer from the page"), page.evaluate(() => JSON.stringify({ at: location.pathname, state: document.readyState, drawn: !!document.querySelector(".demo .stage canvas"), images: [...document.images].filter((it) => !it.complete).map((it) => `${it.src} ${it.loading}`), fonts: document.fonts.status })).catch((e) => e.message)]));
+  }
   if (wrong.length || process.env.DIARY) console.log(`  run ${n} diary:\n        ${diary.join("\n        ")}`);
   if (process.env.HEAL && wrong.length && time === "since") {
     const tell = [];

@@ -93,4 +93,15 @@ sub("  for (const name of names) {\n", '''  if (process.env.SWSLOW) { await last
   }
   for (const name of names) {
 ''')
+sub("  page.on(\"pageerror\", (e) => wrong.push(`error: ${e.message}`));\n  page.on(\"framenavigated\"", """  const open = new Map(), short = (r) => `${r.serviceWorker() ? "by a worker: " : ""}${r.url().replace(home, "")}`;
+  context.on("request", (r) => { open.set(r, ((Date.now() - t0) / 1000).toFixed(2)); });
+  for (const end of ["requestfinished", "requestfailed"]) context.on(end, (r) => { if (time === "since" && /thumbs|files.json/.test(r.url())) note(`${end} ${short(r)} begun ${open.get(r)}`); open.delete(r); });
+  page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
+  page.on("framenavigated\"""")
+sub("  if (wrong.length || process.env.DIARY) console.log(", """  if (wrong.length && time === "since") {
+    for (const [r, at] of open) note(`STILL OPEN since ${at}: ${short(r)}`);
+    note(await Promise.race([wait(3000).then(() => "no answer from the page"), page.evaluate(() => JSON.stringify({ at: location.pathname, state: document.readyState, drawn: !!document.querySelector(".demo .stage canvas"), images: [...document.images].filter((it) => !it.complete).map((it) => `${it.src} ${it.loading}`), fonts: document.fonts.status })).catch((e) => e.message)]));
+  }
+  if (wrong.length || process.env.DIARY) console.log(""")
+sub("    if (path.endsWith(\"sw.js\")", "    if (time === \"since\" && /thumbs|files.json/.test(path)) note(`server is asked for ${path.slice(AT.length)}`);\n    if (path.endsWith(\"sw.js\")")
 open(f"tests/trial-{sys.argv[1]}.mjs", "w").write(s)
