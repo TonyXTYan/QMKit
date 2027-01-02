@@ -1,5 +1,5 @@
 import sys
-p = "tests/browsers.mjs"; s = open(p).read()
+s = open("tests/trial-base-%s.mjs" % ("2" if sys.argv[1] == "last" else "1")).read()
 def sub(a, b):
     global s
     assert s.count(a) == 1, (s.count(a), a)
@@ -14,7 +14,7 @@ sub('    if (time === "since") return { path };\n', '''    if (time === "since")
         if (E.BREAK === "old-stays") return cut("await (await open()).delete(it);", "");
         if (E.BREAK === "never-takes-over") return cut("self.skipWaiting()", "0");
         if (E.BREAK === "no-way-on-offline") return cut("if (to && (await kept(to))) return Response.redirect(to);", "");
-        return `${text}\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("new"); });`;
+        return `${text}\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("new"); if (e.data?.keep) fetch(SCOPE + "said/new/" + Date.now()); });`;
       } };
       if (E.BREAK === "lab-script-gone" && path === `${AT}lab/bloch.js`) return { path, none: true };
       if (E.BREAK === "no-forwarding" && path.startsWith(`${AT}demo/bloch/`)) return { path, none: true };
@@ -27,7 +27,10 @@ sub('    if (time === "since") return { path };\n', '''    if (time === "since")
     }
 ''')
 sub("async function moved(browser, {", "async function moved(browser, { n = 0,")
-sub('whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };', 'whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); });` };')
+sub('whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };', 'whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); if (e.data?.keep) fetch(SCOPE + "said/old/" + Date.now()); });` };')
+sub('  const { server: its, base: home } = await serve((path) => {\n', '  const diary = [], t0 = Date.now(), note = (w) => diary.push(`${((Date.now() - t0) / 1000).toFixed(2)} ${w}`);\n  const { server: its, base: home } = await serve((path) => {\n    if (path.includes("said/")) { note(`${path.split("/").at(-2)} worker hears keep`); return { path, none: true }; }\n    if (path.endsWith("sw.js") || path.endsWith("bloch/")) note(`asked for ${path.slice(AT.length)} ${time}`);\n')
+sub('    await page.addInitScript(lowest);\n    await go(old);', '    await page.addInitScript(lowest);\n    page.on("console", (m) => m.text().startsWith("POST") && note(m.text()));\n    await page.addInitScript(() => { const was = ServiceWorker.prototype.postMessage; ServiceWorker.prototype.postMessage = function (m, ...rest) { if (m?.keep) { console.log(`POST keep to a worker that is ${this.state}`); this.addEventListener("statechange", () => console.log(`POST that worker is now ${this.state}`)); } return was.call(this, m, ...rest); }; navigator.serviceWorker?.addEventListener("controllerchange", () => console.log("POST the page has another worker")); });\n    await go(old);')
+sub('  } catch (e) { wrong.push(e.message); }\n  await page.screenshot({ path: join(shots, "moved', '  } catch (e) { wrong.push(e.message); }\n  if (wrong.length || process.env.DIARY) console.log(`  run ${n} diary:\\n        ${diary.join("\\n        ")}`);\n  await page.screenshot({ path: join(shots, "moved')
 state = '''page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); const who = (it) => it ? new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => done(`${data} ${it.state}`); it.postMessage({ who: 1 }, [c.port2]); setTimeout(() => done(`? ${it.state}`), 2000); }) : "-"; return `installing ${installing?.state ?? "-"}, waiting ${waiting?.state ?? "-"}, active ${await who(active)}`; })'''
 if sys.argv[1] == "old": sub("    await renewed();\n", "")
 sub("    await go(now); // the new worker", f"    const at1 = await {state};\n    if (process.env.STATES) console.log(`  run ${{n}}: at the second visit ${{at1}}`);\n    await go(now); // the new worker")
@@ -77,7 +80,7 @@ sub('''  trouble.push(...wrong);
 }
 /** What a visitor''')
 sub("  const its = createServer((ask, answer) => {\n", "  const its = createServer(async (ask, answer) => {\n    if (ask.url.endsWith('sw.js')) await wait(+(process.env.SWSLOW ?? 0));\n")
-if sys.argv[1] == "new": sub("    await wait(2500); // by then the worker is there\n", "    await wait(2500);\n    if (where === context) await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 45000 });\n")
+if sys.argv[1] == "never": sub("    await wait(2500); // by then the worker is there\n", "    await wait(2500);\n    if (where === context) await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 45000 });\n")
 sub("  for (const name of names) {\n", '''  if (process.env.SWSLOW) { await lasts(engine, browser, options, { lowest, drawn, say: (it) => say(it.split("\\n").map((x) => x.slice(0, 300)).join("\\n")) }); return browser.close(); }
   if (engine !== "chromium") return browser.close();
   {

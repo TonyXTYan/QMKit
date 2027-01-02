@@ -75,7 +75,10 @@ async function moved(browser, { n = 0, lowest, drawn, say }) {
   const from = Date.now(), old = `demo/${HAND}/`, now = LAB(HAND);
   const before = (text) => text.replace(/\blab\//g, "demo/").replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, mark) => v + [...mark].reverse().join(""));
   let time = "before"; // then "since", and "away" for no network
+  const diary = [], t0 = Date.now(), note = (w) => diary.push(`${((Date.now() - t0) / 1000).toFixed(2)} ${w}`);
   const { server: its, base: home } = await serve((path) => {
+    if (path.includes("said/")) { note(`${path.split("/").at(-2)} worker hears keep`); return { path, none: true }; }
+    if (path.endsWith("sw.js") || path.endsWith("bloch/")) note(`asked for ${path.slice(AT.length)} ${time}`);
     if (time === "away") return null;
     if (time === "since") {
       const E = process.env, slow = /lab\/thumbs\/.*webp$/.test(path) ? +(E.SLOW ?? 0) : 0;
@@ -86,7 +89,7 @@ async function moved(browser, { n = 0, lowest, drawn, say }) {
         if (E.BREAK === "never-takes-over") return cut("self.skipWaiting()", "0");
         if (E.BREAK === "no-way-on-offline") return cut("if (to && (await kept(to))) return Response.redirect(to);", "");
         return `${text}
-self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("new"); });`;
+self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("new"); if (e.data?.keep) fetch(SCOPE + "said/new/" + Date.now()); });`;
       } };
       if (E.BREAK === "lab-script-gone" && path === `${AT}lab/bloch.js`) return { path, none: true };
       if (E.BREAK === "no-forwarding" && path.startsWith(`${AT}demo/bloch/`)) return { path, none: true };
@@ -97,7 +100,7 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
       } };
       return { path, slow };
     }
-    if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); });` };
+    if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); if (e.data?.keep) fetch(SCOPE + "said/old/" + Date.now()); });` };
     if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
   });
@@ -108,9 +111,9 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
   const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
   const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
   const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
-  /** Waits until the site's own worker is the one at work. The one from before stays until it has done what it was asked, such as the front page with all its pictures, and hears what a page sends until then. */
+  /** Waits until the worker that the site has now is the one at work. Until the one from before has done what it was asked, such as the front page with all its pictures, it stays, and what a page sends goes to it. */
   const renewed = async () => {
-    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); // from here on the browser knows of the new one, however far that has come
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); // after this the browser surely knows of the new one
     await until(() => page.evaluate(async () => {
       const { installing, waiting, active } = await navigator.serviceWorker.getRegistration();
       return !installing && !waiting && active?.state === "activated";
@@ -123,6 +126,8 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
   };
   try {
     await page.addInitScript(lowest);
+    page.on("console", (m) => m.text().startsWith("POST") && note(m.text()));
+    await page.addInitScript(() => { const was = ServiceWorker.prototype.postMessage; ServiceWorker.prototype.postMessage = function (m, ...rest) { if (m?.keep) { console.log(`POST keep to a worker that is ${this.state}`); this.addEventListener("statechange", () => console.log(`POST that worker is now ${this.state}`)); } return was.call(this, m, ...rest); }; navigator.serviceWorker?.addEventListener("controllerchange", () => console.log("POST the page has another worker")); });
     await go(old);
     await drawn(page);
     await keeps((all) => all.includes(old), "the lab is kept at its old address");
@@ -167,6 +172,7 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
     await drawn(page);
     await front();
   } catch (e) { wrong.push(e.message); }
+  if (wrong.length || process.env.DIARY) console.log(`  run ${n} diary:\n        ${diary.join("\n        ")}`);
   if (process.env.HEAL && wrong.length && time === "since") {
     const tell = [];
     try {
@@ -230,8 +236,7 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     const page = await where.newPage();
     page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
     await page.goto(home, { waitUntil: "load" });
-    await wait(2500);
-    if (where === context) await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 45000 });
+    await wait(2500); // by then the worker is there
     const films = await page.evaluate(async () => {
       const seen = new Set();
       for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
