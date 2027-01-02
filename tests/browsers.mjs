@@ -156,7 +156,9 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
   /** Waits until nothing was sent and nothing was stored for a while. */
   const quiet = async (page) => {
     const state = async () => `${sent.length} ${await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).length))).join()).catch(() => "")}`;
-    for (let was = "", same = 0, n = 0; same < 4 && n < 80; n++, await wait(500)) { const now = await state(); same = now === was ? same + 1 : 0; was = now; }
+    let same = 0;
+    for (let was = "", n = 0; same < 4 && n < 80; n++, await wait(500)) { const now = await state(); same = now === was ? same + 1 : 0; was = now; }
+    if (same < 4) wrong.push("files were still being sent or stored after 40 seconds");
   };
   const visit = async (where = context) => {
     sent = [];
@@ -194,8 +196,8 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     const third = await visit();
     say(`lasts: without the worker ${bare.says}\n      first ${first.says}\n      second ${second.says}\n      after a build ${third.says}`);
     for (const [when, { films }] of [["second", second], ["after a build", third]]) if (films.length) say(`      films ${when}: ${films.join(", ")}`);
-    const files = third.all.filter((url) => !/(?:^|\/)(?:\?|$)|^(?:files\.json|sw\.js)/.test(url));
-    assert.deepEqual(files, [], "after a build only pages are fetched, and the list of sums");
+    for (const [when, { all }] of [["on the second visit", second], ["after a build", third]])
+      assert.deepEqual(all.filter((url) => !/(?:^|\/)(?:\?|$)|^(?:files\.json|sw\.js)/.test(url)), [], `${when} only pages are fetched, and the list of sums`);
   } catch (e) { wrong.push(e.message); }
   say(`${wrong.length ? "✗" : "✓"} lasts, ${((Date.now() - from) / 1000).toFixed(1)} s${wrong.map((w) => `\n      ${w}`).join("")}`);
   trouble.push(...wrong);
