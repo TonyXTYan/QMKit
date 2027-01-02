@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-worker-3
+  group: trial-worker-4
   cancel-in-progress: true
 jobs:
   build:
@@ -34,20 +34,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before-chromium-a, ENGINE: bare, FROM: 0, TO: 0, RUNS: 30 }
-          - { name: before-chromium-b, ENGINE: bare, FROM: 0, TO: 0, RUNS: 30 }
-          - { name: before-webkit-a, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 100 }
-          - { name: before-webkit-b, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 100 }
-          - { name: ships-chromium-a, ENGINE: bare, FROM: 0, TO: 1, RUNS: 75 }
-          - { name: ships-chromium-b, ENGINE: bare, FROM: 0, TO: 1, RUNS: 75 }
-          - { name: ships-webkit-a, ENGINE: webkit, FROM: 0, TO: 1, RUNS: 100 }
-          - { name: ships-webkit-b, ENGINE: webkit, FROM: 0, TO: 1, RUNS: 100 }
-          - { name: after-chromium-a, ENGINE: bare, FROM: 1, TO: 1, RUNS: 75 }
-          - { name: after-chromium-b, ENGINE: bare, FROM: 1, TO: 1, RUNS: 75 }
-          - { name: after-webkit-a, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 100 }
-          - { name: after-webkit-b, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 100 }
-          - { name: two-tabs-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
-          - { name: two-tabs-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
+          - { name: before-link-chromium-a, ENGINE: bare, FROM: 0, TO: 0, HOW: link, RUNS: 30 }
+          - { name: before-link-chromium-b, ENGINE: bare, FROM: 0, TO: 0, HOW: link, RUNS: 30 }
+          - { name: before-link-webkit-a, ENGINE: webkit, FROM: 0, TO: 0, HOW: link, RUNS: 100 }
+          - { name: before-link-webkit-b, ENGINE: webkit, FROM: 0, TO: 0, HOW: link, RUNS: 100 }
+          - { name: before-frame-chromium-a, ENGINE: bare, FROM: 0, TO: 0, HOW: frame, RUNS: 30 }
+          - { name: before-frame-chromium-b, ENGINE: bare, FROM: 0, TO: 0, HOW: frame, RUNS: 30 }
+          - { name: before-frame-webkit-a, ENGINE: webkit, FROM: 0, TO: 0, HOW: frame, RUNS: 100 }
+          - { name: before-frame-webkit-b, ENGINE: webkit, FROM: 0, TO: 0, HOW: frame, RUNS: 100 }
+          - { name: ships-link-chromium-a, ENGINE: bare, FROM: 0, TO: 1, HOW: link, RUNS: 75 }
+          - { name: ships-link-webkit-a, ENGINE: webkit, FROM: 0, TO: 1, HOW: link, RUNS: 100 }
+          - { name: ships-frame-chromium-a, ENGINE: bare, FROM: 0, TO: 1, HOW: frame, RUNS: 75 }
+          - { name: ships-frame-webkit-a, ENGINE: webkit, FROM: 0, TO: 1, HOW: frame, RUNS: 100 }
+          - { name: after-link-chromium-a, ENGINE: bare, FROM: 1, TO: 1, HOW: link, RUNS: 75 }
+          - { name: after-link-chromium-b, ENGINE: bare, FROM: 1, TO: 1, HOW: link, RUNS: 75 }
+          - { name: after-link-webkit-a, ENGINE: webkit, FROM: 1, TO: 1, HOW: link, RUNS: 100 }
+          - { name: after-link-webkit-b, ENGINE: webkit, FROM: 1, TO: 1, HOW: link, RUNS: 100 }
+          - { name: after-frame-chromium-a, ENGINE: bare, FROM: 1, TO: 1, HOW: frame, RUNS: 75 }
+          - { name: after-frame-webkit-a, ENGINE: webkit, FROM: 1, TO: 1, HOW: frame, RUNS: 100 }
     env:
       TRIAL: ${{ matrix.name }}
       ENGINE: ${{ matrix.ENGINE }}
@@ -55,6 +59,7 @@ jobs:
       TO: ${{ matrix.TO }}
       RUNS: ${{ matrix.RUNS }}
       TWO: ${{ matrix.TWO }}
+      HOW: ${{ matrix.HOW }}
       MODE: ${{ matrix.MODE || 'lab' }}
       FILES: ${{ matrix.FILES || '40' }}
       CHECK: ${{ matrix.CHECK }}

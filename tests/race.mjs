@@ -22,7 +22,13 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms)), say = (it) => 
 const until = async (is, ms) => { for (const t = Date.now(); Date.now() - t < ms; await wait(20)) { let it; try { it = await is(); } catch {} if (it) return it; } return null; };
 const loaded = new Map();
 new BroadcastChannel("race").onmessage = ({ data }) => loaded.set(data.at, data.when);
-const show = (path) => { const it = { t: Date.now(), at: AT + path, w: open(AT + path, "_blank", "width=1200,height=800") }; it.took = async () => { const when = await until(() => loaded.get(it.at), GIVE_UP); return when && when - it.t; }; return it; };
+const HOW = "${E.HOW ?? "window"}"; // the lab opens in a new window, by a link in one that has a page of the site already, or in a frame
+/** Opens a page in a window of its own, in the window that is given, or in a frame of this page. */
+const show = (path, within) => {
+  const it = { t: Date.now(), at: AT + path, w: within === "frame" ? null : within ?? open(AT + path, "_blank", "width=1200,height=800") };
+  if (within === "frame") { const f = document.createElement("iframe"); f.style = "width:1200px;height:800px"; f.src = it.at; document.body.append(f); it.w = { get closed() { return !f.isConnected; }, close: () => f.remove() }; }
+  else if (within) within.location.href = it.at;
+   it.took = async () => { const when = await until(() => loaded.get(it.at), GIVE_UP); return when && when - it.t; }; return it; };
 const closed = async (it) => { it.w.close(); await until(() => it.w.closed, 2000); };
 const clear = async () => {
   for (const it of await navigator.serviceWorker.getRegistrations()) await it.unregister();
@@ -36,7 +42,7 @@ async function lab(i) {
   const reg = await register(), first = reg.installing ?? reg.waiting ?? reg.active;
   await until(() => first.state === "activated", 20000);
   await new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => data.pages && done(); first.postMessage({ keep: [location.origin + AT + "lab/bloch/"], marks: [] }, [c.port2]); setTimeout(done, 15000); });
-  const other = TWO ? show("lab/bloch/?first=" + i) : null;
+  const other = TWO || HOW === "link" ? show("lab/bloch/?first=" + i) : null;
   if (other) await other.took();
   const late = Math.round(Math.random() * ${LATE});
   await say({ gen: 2 * i + 1, late, hold: true });
@@ -45,12 +51,12 @@ async function lab(i) {
   let refused = null;
   reg.update().catch((e) => { refused = String(e); });
   const inTime = await say({ asked: true }); // the browser has asked for the new worker, and gets it only once the lab opens
-  const it = show("lab/bloch/?n=" + i);
+  const it = show("lab/bloch/?n=" + i, HOW === "link" ? other.w : HOW === "frame" ? "frame" : undefined);
   const took = await it.took(), under = gone !== null && (took === null || gone < it.t + took);
   await until(() => !reg.installing, 10000);
   await wait(Math.random() * 300);
   const open = { workers: states(reg), same: first.state === "activated" };
-  if (other) { await closed(other); await wait(500); open.oneLeft = first.state === "activated"; }
+  if (other && HOW !== "link") { await closed(other); await wait(500); open.oneLeft = first.state === "activated"; }
   await closed(it);
   if (Math.random() < 0.7) await wait(Math.random() * 120);
   const back = show("lab/bloch/?back=" + i), again = await back.took();
