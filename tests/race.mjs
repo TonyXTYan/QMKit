@@ -66,6 +66,7 @@ const server = createServer(async (ask, answer) => {
   let all = readFileSync(file);
   if (path === `${AT}sw.js`) { await wait(late); all = `${all}\n// ${gen}\n${E.EVENTS ? `self.addEventListener("fetch", (e) => { fetch("/seen/${gen}/" + e.request.url.split("/").pop().split("?")[0]); });` : ""}`; }
   else if (/\.(js|css)$/.test(file)) await wait(J);
+  else if (gen % 2 && path === `${AT}lab/bloch/`) await wait(+(E.PAGE ?? 0));
   if (/\.(html|js|css|json)$/.test(file) && path !== `${AT}sw.js`) { // every iteration and every build has marks of its own
     const turn = (m) => createHash("md5").update(m + gen).digest("hex").slice(0, 10);
     all = all.toString().replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, m) => v + turn(m));

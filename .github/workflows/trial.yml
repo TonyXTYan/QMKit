@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-7
+  group: trial-8
   cancel-in-progress: true
 jobs:
   trial:
@@ -17,13 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: bare-kept-a, ENGINE: bare, RUNS: 150, KEEP: 1, LATE: 60, FILES: 40 }
-          - { name: bare-kept-b, ENGINE: bare, RUNS: 150, KEEP: 1, LATE: 250, FILES: 80 }
-          - { name: bare-new, ENGINE: bare, RUNS: 150, LATE: 100, FILES: 40 }
-          - { name: bare-kept-quick, ENGINE: bare, RUNS: 150, KEEP: 1, LATE: 30, FILES: 5 }
-          - { name: playwright-chromium-a, ENGINE: chromium, RUNS: 150, KEEP: 1, LATE: 60, FILES: 40 }
-          - { name: playwright-chromium-b, ENGINE: chromium, RUNS: 150, KEEP: 1, LATE: 250, FILES: 80 }
-          - { name: webkit, ENGINE: webkit, RUNS: 150, KEEP: 1, LATE: 100, FILES: 40 }
+          - { name: bare-a, ENGINE: bare, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150 }
+          - { name: bare-b, ENGINE: bare, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 150, FILES: 40, PAGE: 100 }
+          - { name: bare-c, ENGINE: bare, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 5, PAGE: 80 }
+          - { name: bare-new, ENGINE: bare, RUNS: 200, LONGER: 30000, LATE: 80, FILES: 40, PAGE: 120 }
+          - { name: playwright-chromium, ENGINE: chromium, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150 }
+          - { name: webkit, ENGINE: webkit, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150 }
     env:
       RUNS: ${{ matrix.RUNS }}
       PAR: ${{ matrix.PAR }}
@@ -35,6 +34,8 @@ jobs:
       ENGINE: ${{ matrix.ENGINE }}
       LATE: ${{ matrix.LATE }}
       FILES: ${{ matrix.FILES }}
+      PAGE: ${{ matrix.PAGE }}
+      LONGER: ${{ matrix.LONGER }}
       KEEP: ${{ matrix.KEEP }}
       EVENTS: ${{ matrix.EVENTS }}
       CHANGE: ${{ matrix.CHANGE }}
