@@ -11,12 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { demos } from "../../demos/index.js";
-import { kept } from "../../tools/pages/kept.mjs";
+import { held, kept } from "../../tools/pages/kept.mjs";
+import { lasting } from "../../tools/pages/lasting.mjs";
 
 let site;
 before(() => {
   site = mkdtempSync(join(tmpdir(), "qmkit-offline-"));
   execFileSync("bash", [fileURLToPath(new URL("../../tools/build_gallery.sh", import.meta.url)), join(site, "lab"), join(site, "demos"), site], { stdio: "ignore" });
+  lasting(site); // as tools/build_site.sh does at its end
 });
 after(() => rmSync(site, { recursive: true, force: true }));
 
@@ -37,4 +39,10 @@ test("all labs can be kept, each with its own script, in about the size of a few
   for (const { name } of demos) assert.ok(its.names().has(`lab/${name}.js`), name);
   assert.ok(![...its.names()].some((it) => it.endsWith(".mp4")));
   assert.ok((await its.weight()) < 25, `${await its.weight()} MB`);
+});
+
+test("a visitor fetches each picture, clip and font once: the worker gives it again without the network, a clip in ranges too", async () => {
+  const { all, wrong } = await held(site);
+  assert.ok(all.filter((it) => it.includes(".mp4?c=")).length >= demos.length, `${all.length} files`);
+  assert.deepEqual(wrong, []);
 });

@@ -7,8 +7,9 @@
 
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { demos } from "../demos/all.js";
 import { reach } from "../tools/pages/reach.mjs";
@@ -76,12 +77,13 @@ async function moved(browser, { lowest, drawn, say }) {
     if (time === "away") return null;
     if (time === "since") return { path };
     if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
+    if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: "dark" }), page = await context.newPage(), wrong = [], been = [];
   page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
   page.on("framenavigated", (frame) => been.push(frame.url().replace(home, "")));
-  const kept = () => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)))).flat()).then((all) => all.map((url) => url.replace(home, "")));
+  const kept = () => page.evaluate(async () => (await Promise.all((await caches.keys()).filter((name) => name.startsWith("physics-kits-offline ")).map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)))).flat()).then((all) => all.map((url) => url.replace(home, "")));
   const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
   const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
   const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
@@ -120,6 +122,87 @@ async function moved(browser, { lowest, drawn, say }) {
   say(`${wrong.length ? "✗" : "✓"} moved, ${((Date.now() - from) / 1000).toFixed(1)} s${wrong.map((w) => `\n      ${w}`).join("")}`);
   trouble.push(...wrong);
   await context.close();
+  its.close();
+}
+/** What a visitor downloads: the whole front page and a lab, then again once the browser's own ten minutes are over, and again after the site was built once more, which changes the version in every
+ *  address of a script and the time of every file, and no picture. It answers as GitHub Pages does. The second and third visits may ask for pages and the list of sums alone. Beside it stands what a first
+ *  visit takes where no worker may run. Chromium gives a window that forgets everything little room, so it has a folder of its own here. */
+async function lasts(engine, browser, options, { lowest, drawn, say }) {
+  const from = Date.now(), wrong = [], lab = LAB(HAND);
+  let build = 1, sent = [];
+  const back = (mark) => (build === 1 ? mark : [...mark].reverse().join(""));
+  const later = (file, text) => {
+    if (!file.endsWith("files.json")) return text.replace(/(\?v=)([0-9a-f]{10})\b/g, (_, v, mark) => v + back(mark));
+    const { marks, files } = JSON.parse(text);
+    return JSON.stringify({ marks: marks.map(back), files: Object.fromEntries(Object.entries(files).map(([name, it]) => [name, it.replace(/ (.+)/, (_, mark) => ` ${back(mark)}`)])) });
+  };
+  const its = createServer((ask, answer) => {
+    let file = join(site, decodeURIComponent(new URL(ask.url, "http://x").pathname).slice(AT.length));
+    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+    if (!existsSync(file)) return answer.writeHead(404).end();
+    let all = readFileSync(file);
+    if (/^\.(?:html|js|css|json)$/.test(extname(file))) all = Buffer.from(later(file, all.toString()));
+    const head = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "accept-ranges": "bytes", "cache-control": "max-age=0", etag: `"${build}-${all.length}"` };
+    const part = /^bytes=(\d+)-(\d*)$/.exec(ask.headers.range ?? "");
+    if (ask.headers["if-none-match"]?.includes(head.etag)) return answer.writeHead(304, head).end();
+    const [a, b] = part ? [+part[1], part[2] ? Math.min(+part[2], all.length - 1) : all.length - 1] : [0, all.length - 1];
+    sent.push([ask.url.slice(AT.length), b - a + 1, `${ask.headers.range ?? "all"}${ask.headers["if-none-match"] || ask.headers["if-range"] ? " if changed" : ""}`]);
+    answer.writeHead(part ? 206 : 200, { ...head, ...(part && { "content-range": `bytes ${a}-${b}/${all.length}` }), "content-length": b - a + 1 }).end(all.subarray(a, b + 1));
+  });
+  await new Promise((done) => its.listen(0, "127.0.0.1", done));
+  const home = `http://127.0.0.1:${its.address().port}${AT}`, folder = mkdtempSync(join(tmpdir(), "lasts-"));
+  const context = engine === "chromium" ? await playwright[engine].launchPersistentContext(folder, { ...options, colorScheme: "dark" }) : await browser.newContext({ ...options, colorScheme: "dark" });
+  await context.addInitScript(lowest);
+  /** Waits until nothing was sent and nothing was stored for a while. */
+  const quiet = async (page) => {
+    const state = async () => `${sent.length} ${await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).length))).join()).catch(() => "")}`;
+    let same = 0;
+    for (let was = "", n = 0; same < 4 && n < 80; n++, await wait(500)) { const now = await state(); same = now === was ? same + 1 : 0; was = now; }
+    if (same < 4) wrong.push("files were still being sent or stored after 40 seconds");
+  };
+  const visit = async (where = context) => {
+    sent = [];
+    const page = await where.newPage();
+    page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
+    await page.goto(home, { waitUntil: "load" });
+    await wait(2500); // by then the worker is there
+    const films = await page.evaluate(async () => {
+      const seen = new Set();
+      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
+        scrollTo(0, y);
+        await new Promise((done) => setTimeout(done, 150));
+        for (const it of document.querySelectorAll("main video")) if (it.readyState >= 2) seen.add(it.currentSrc);
+      }
+      return seen.size;
+    });
+    await quiet(page);
+    await page.goto(home + lab, { waitUntil: "load" });
+    await drawn(page);
+    await wait(2500);
+    await quiet(page);
+    const held = await page.evaluate(async () => Promise.all((await caches.keys()).map(async (name) => `${name.split(" ")[0].replace("physics-kits-", "")} ${(await (await caches.open(name)).keys()).length}`)));
+    await page.close();
+    const ends = {};
+    for (const [url, n] of sent) { const end = /\.(\w+)(?:\?|$)/.exec(url)?.[1] ?? "html"; ends[end] ??= [0, 0]; ends[end][0] += n / 1e6; ends[end][1]++; }
+    return { all: sent.map(([url]) => url), films: sent.filter(([url]) => url.includes(".mp4")).map(([url, n, how]) => `${/([^/]+)\?/.exec(url)?.[1] ?? url} ${n} ${how}`), says: `${sent.reduce((n, [, it]) => n + it / 1e6, 0).toFixed(2)} MB (${Object.entries(ends).map(([end, [n, times]]) => `${end} ${n.toFixed(2)} in ${times}`).join(", ")}), ${films} films play, holds ${held.join(" and ")}` };
+  };
+  try {
+    const without = await browser.newContext({ ...options, colorScheme: "dark", serviceWorkers: "block" });
+    await without.addInitScript(lowest);
+    const bare = await visit(without);
+    await without.close();
+    const [first, second] = [await visit(), await visit()];
+    build = 2;
+    const third = await visit();
+    say(`lasts: without the worker ${bare.says}\n      first ${first.says}\n      second ${second.says}\n      after a build ${third.says}`);
+    for (const [when, { films }] of [["second", second], ["after a build", third]]) if (films.length) say(`      films ${when}: ${films.join(", ")}`);
+    for (const [when, { all }] of [["on the second visit", second], ["after a build", third]])
+      assert.deepEqual(all.filter((url) => !/(?:^|\/)(?:\?|$)|^(?:files\.json|sw\.js)/.test(url)), [], `${when} only pages are fetched, and the list of sums`);
+  } catch (e) { wrong.push(e.message); }
+  say(`${wrong.length ? "✗" : "✓"} lasts, ${((Date.now() - from) / 1000).toFixed(1)} s${wrong.map((w) => `\n      ${w}`).join("")}`);
+  trouble.push(...wrong);
+  await context.close();
+  rmSync(folder, { recursive: true, force: true });
   its.close();
 }
 const SCREENS = [["chromium", "desktop", { viewport: { width: 1280, height: 860 } }], ["webkit", "phone", { ...playwright.devices["iPhone 13"], defaultBrowserType: undefined }]];
@@ -337,6 +420,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     assert.match(await tag.innerText(), /natural units/);
   });
   if (engine === "chromium") await moved(browser, { lowest, drawn, say });
+  await lasts(engine, browser, options, { lowest, drawn, say });
   await browser.close();
 }));
 server.close();

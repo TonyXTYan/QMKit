@@ -579,6 +579,9 @@ A lab that was opened once on the site works again without a network, and a butt
 The worker finds what a lab needs in its page and in its scripts. So write the address of a script or of another file in one piece, as in `new URL("./worker.js", import.meta.url)`, and not put together from parts. `tests/js/offline.test.mjs`
 builds the site and fails where something is missing. The scenes for a headset, the recordings in the grid and frames on other pages are left out.
 
+The same worker spares a second visit its downloads. The last step of `tools/build_site.sh` gives every picture, clip and font an address that changes only with the file, and the worker holds what was fetched by such an address, up to 64 MB. So after
+a new build a visitor fetches the pages again, and of the rest only what has changed. A new thumbnail needs nothing for this. `tests/browsers.mjs` counts three visits in Chromium and in WebKit.
+
 ## In a headset
 
 The scenes under "WebXR Experience" are apart from the labs, in `xr/`, because a room to stand in needs other pictures than a page does.
