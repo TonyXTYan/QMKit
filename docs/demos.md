@@ -318,6 +318,25 @@ Copy or point to `dist/qmkit-demos.js`. Each lab is a component called `qmkit-<n
 | `picture`, `seed` | as above |
 | `sound` | `on` for a lab with sound. Slides are silent without it |
 | `points` | points to the millimetre, 4.4 by default. Fewer makes the words larger |
+| `look=deck` | the lab is part of the slide: see below. `own`, the default, is the lab as its page has it |
+| `paper`, `ink` | with `look=deck`, the deck's background and its words, as six hex digits. White and near black by default |
+
+### As part of the slide
+
+Without `look=deck` a lab on a slide is a small page in a frame. With it:
+
+- LaTeX sets the lab's words, in the deck's own type, with `\Label`. They stay on what they name as the picture moves.
+- The lab takes the deck's colours. In TeXCast's dark mode it shows its own dark version, where it would otherwise be a negative.
+- What can be dragged on the lab's page can be dragged on the slide, such as a detector's arm. The deck's sliders follow, and the next step takes it back.
+- A slider that the page draws into the picture is left out, because the deck has `\Control`.
+
+Some labs come with a slide that has all of it: Bloch sphere, Bell test and A cat state fading. **Copy its ready TeXCast slide**, under Advanced on the lab's page, gives the LaTeX. This writes the same as a deck of one slide, with a
+script that holds that lab alone, a sixth of the size of `qmkit-demos.js`:
+
+```sh
+node tools/bundle.mjs --slide bloch talk/        # talk/bloch.tex and talk/qmkit-bloch.js
+path/to/texcast/tools/texcast -m slides -H talk/bloch.tex
+```
 
 A setting that starts the simulation again is better switched than moved: `types={height=switch}`. The PDF needs no Chrome.
 [`examples/texcast/qmkit-slides.tex`](../examples/texcast/qmkit-slides.tex) is a deck that steps through a time, changes a setting, turns the view,
@@ -377,6 +396,7 @@ Then commit the lock with the lab. Only ever add commits to `assets-only`: older
 | `still`, `print` | the time to show when it does not play, and in a PDF if another suits that better |
 | `words`, `notes` | paragraphs, `STORY` among them for `tell().story`; and `[title, text]` pairs, with `"page/#heading"` in the documentation as a third where that says more. The notes are on the page that explains the lab, `lab/<name>/explained/`, which is made of what the lab declares: each goes to the physics, the method or the limits by its title, as `tools/pages/explained.mjs` says |
 | `leavesOut` | what the lab leaves out, in two or three sentences, for the same page. Only a lab with a note on that, such as "Where it stops", needs none |
+| `slide` | the slide that it comes with, as the top of `slideOf` in `demos/kit/deck.js` explains: how LaTeX writes each of the picture's words, the steps with what each says, and the controls. The picture writes such a word with `word(c, name, text, x, y)` of `demos/kit/words.js` in place of `c.fillText(text, x, y)`, so its page and its slide have it in the same place. `state.slide` is true while it is drawn for one. `tests/slides.mjs` plays every such slide in two browsers, and has a line for each lab on which a hand does something else than turn the picture |
 | `units` | the units that its numbers can be shown in: one of those in `demos/parts/units.js`, such as `ANY` for a lab with $\hbar = m = 1$, `LATTICE` or `TRAP`, or as `demos/kit/units.js` explains. Each `range` that has a unit then says `of` which quantity it is, `"length"`, `"time"`, `"energy"` or another that its units have, `clock.real` too, and `tell(frame, params, say)` writes a figure as `say(value, "length", digits)`, or as `say(value, "length", text)` with a text for the lab's own units. A slider that moves something else, such as half of a distance, has `is(value, params)` for what it comes to. The `text` of a `range` stays the one in the lab's own units |
 | `calculation` | `[[words, settings, says], …]` for a lab whose exactness is a matter of work: a row of buttons, each of which stands for a few of its advanced settings. `says` is a sentence on what that costs and how far off it is, or a function of `view.using` for one that the device decides. `demos/parts/slits.js` and `demos/tunnelling.js` have it |
 | `presets`, `buttons`, `again` | `{ words: settings }`; `[{ label, act }]` or `[{ label, hold, release }]`; what "Start again" says and does. `chapters` puts some of the presets under a heading, as for a choice. A button may also `set` (settings => settings), `play`, be `main`, and be `off` or shown only `when`. One with `press(view)` does all by itself and gives words on it, which show for a moment. It may have a `key`, and `why(frame, params)`, which says in words why it can do nothing now, or null. `demos/quantum-measurement.js` has one |

@@ -258,4 +258,15 @@ export default define({
     ["The picture", "Height is $\\pi\\hbar W$. $W$ is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
     ["Units", "Lengths are in $x_0 = \\sqrt{\\hbar/m\\omega}$ and momenta in $\\hbar/x_0$, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 $\\log_{10}$ of how much smaller the variance is than the ground state's."],
   ],
+  slide: {
+    words: { x: "$x$", p: "$p$" },
+    at: { alpha: 2.4, loss: 4 },
+    steps: [
+      { time: 0, say: "In two places at once: two hills, and ripples between them that dip below zero." },
+      { time: 2, seconds: 5, say: "A little energy leaks out. The hills hardly move, and the ripples fade." },
+      { time: 5, seconds: 5, say: "What is left is an ordinary either-or." },
+    ],
+    controls: { loss: { caption: "Energy lost each turn, in \\%" } },
+    notes: "Drag the picture to turn it. With no loss the ripples stay for ever.",
+  },
 });
