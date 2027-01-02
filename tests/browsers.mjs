@@ -75,6 +75,7 @@ async function moved(browser, { lowest, drawn, say }) {
   let time = "before"; // then "since", and "away" for no network
   const { server: its, base: home } = await serve((path) => {
     if (time === "away") return null;
+    if (path === "/outside.html") return { path, whole: "<!doctype html><title>No page of the site</title>" };
     if (path === `${AT}sw.js` && time === "before") return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
     if (time !== "before") return { path };
     if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
@@ -87,19 +88,20 @@ async function moved(browser, { lowest, drawn, say }) {
   const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
   const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
   const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
-  const workers = () => page.evaluate(async () => {
-    const { installing, waiting, active } = await navigator.serviceWorker.getRegistration();
+  const workers = () => page.evaluate(async (at) => {
+    const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(at);
     return [installing, waiting, active].map((it) => it?.state ?? "none").join(", ");
-  });
-  /** The site has a new worker. It waits while a page of the site is open, because one that loads as the two change places can stay blank for half a minute. Once the last page is closed it takes over. */
+  }, AT);
+  /** The site has a new worker. It waits while a page of the site is open, because one that loads as the two change places can stay blank for half a minute. Once the last page is closed
+   *  it takes over, as soon as the old one has done its work. One that is still keeping a lab when a page opens again has that page too, so this waits outside the site, where it can see both. */
   const renewed = async () => {
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); // after this the browser surely knows of the new one
     await until(async () => (await workers()).startsWith("none, installed"), async () => `the new worker waits: ${await workers()}`);
     await wait(1000);
     assert.equal(await workers(), "none, installed, activated", "and goes on waiting while a page is open");
-    await page.goto("about:blank");
+    await page.goto(new URL("/outside.html", home).href);
+    await until(async () => (await workers()) === "none, none, activated", async () => `the new worker takes over once the site is closed: ${await workers()}`, 45000);
     await go(now);
-    await until(async () => (await workers()) === "none, none, activated", async () => `the new worker takes over once the site was closed: ${await workers()}`, 45000);
   };
   const front = async () => {
     await go("");
