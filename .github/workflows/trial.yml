@@ -1,0 +1,58 @@
+# Only on this branch: runs one check of tests/browsers.mjs many times, as it was and as it is now.
+name: Trial of one browser check
+on:
+  push:
+    branches: [claude/moved-check-trial]
+permissions:
+  contents: read
+concurrency:
+  group: trial
+  cancel-in-progress: true
+jobs:
+  trial:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: old-slow, file: old, RUNS: 8, PAR: 2, SLOW: 500, HEAL: 1, STATES: 1 }
+          - { name: old-load, file: old, RUNS: 40, PAR: 4, SLOW: 0, BURN: 4, HEAL: 1 }
+          - { name: new-slow, file: new, RUNS: 30, PAR: 2, SLOW: 500, STATES: 1 }
+          - { name: new-plain, file: new, RUNS: 50, PAR: 1, SLOW: 0 }
+          - { name: new-load, file: new, RUNS: 60, PAR: 4, SLOW: 0, BURN: 4 }
+          - { name: new-broken, file: new, RUNS: 2, PAR: 2, SLOW: 0, BREAKS: plain-worker old-stays never-takes-over no-way-on-offline lab-script-gone no-forwarding }
+          - { name: button, file: new, RUNS: 2, PAR: 1, SLOW: 0, PROBES: 1600 2500 }
+    env:
+      RUNS: ${{ matrix.RUNS }}
+      PAR: ${{ matrix.PAR }}
+      SLOW: ${{ matrix.SLOW }}
+      HEAL: ${{ matrix.HEAL }}
+      STATES: ${{ matrix.STATES }}
+      BURN: ${{ matrix.BURN }}
+      BREAKS: ${{ matrix.BREAKS }}
+      PROBES: ${{ matrix.PROBES }}
+      FILE: ${{ matrix.file }}
+      TRIAL: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: tools/build_site.sh "$RUNNER_TEMP/site" > /dev/null
+      - run: |
+          mkdir "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm install --silent --no-audit --no-fund playwright@1.66.1
+          get() { timeout 240 npx playwright install --with-deps chromium webkit > /dev/null; }
+          get || get || get
+      - run: |
+          export PLAYWRIGHT_AT="$RUNNER_TEMP/pw"
+          go() { node "tests/trial-$FILE.mjs" "$RUNNER_TEMP/site" "$RUNNER_TEMP/shots" || true; }
+          for i in $(seq 1 "${BURN:-0}"); do node -e 'for(;;);' & done
+          if [ -n "$BREAKS" ]; then for b in $BREAKS; do echo "== broken: $b"; BREAK=$b TRIAL="broken $b" go; done
+          elif [ -n "$PROBES" ]; then for b in $PROBES; do PROBE=$b go; done
+          else go; fi
+          [ -z "$BURN" ] || kill $(jobs -p)

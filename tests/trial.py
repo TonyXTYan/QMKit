@@ -1,0 +1,84 @@
+import sys
+p = "tests/browsers.mjs"; s = open(p).read()
+def sub(a, b):
+    global s
+    assert s.count(a) == 1, (s.count(a), a)
+    s = s.replace(a, b)
+sub("createServer((ask, answer) => {\n    const it = as(", "createServer(async (ask, answer) => {\n    const it = as(")
+sub("    const { path, whole, change } = it;\n", "    const { path, whole, change } = it;\n    if (it.slow) await wait(it.slow);\n    if (it.none) return answer.writeHead(404).end();\n")
+sub('    if (time === "since") return { path };\n', '''    if (time === "since") {
+      const E = process.env, slow = /lab\\/thumbs\\/.*webp$/.test(path) ? +(E.SLOW ?? 0) : 0;
+      if (path === `${AT}sw.js`) return { path, change: (text) => {
+        const cut = (a, b) => { if (!text.includes(a)) throw new Error(`nothing to break: ${a}`); return text.replace(a, b); };
+        if (E.BREAK === "plain-worker") return readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + "\\n// other";
+        if (E.BREAK === "old-stays") return cut("await (await open()).delete(it);", "");
+        if (E.BREAK === "never-takes-over") return cut("self.skipWaiting()", "0");
+        if (E.BREAK === "no-way-on-offline") return cut("if (to && (await kept(to))) return Response.redirect(to);", "");
+        return text;
+      } };
+      if (E.BREAK === "lab-script-gone" && path === `${AT}lab/bloch.js`) return { path, none: true };
+      if (E.BREAK === "no-forwarding" && path.startsWith(`${AT}demo/bloch/`)) return { path, none: true };
+      return { path, slow };
+    }
+''')
+sub("async function moved(browser, {", "async function moved(browser, { n = 0,")
+state = '''page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); return [installing, waiting, active].map((it) => it?.state ?? "-").join("/"); })'''
+if sys.argv[1] == "old": sub("    await renewed();\n", "")
+sub("    await go(now); // the new worker", f"    const at1 = await {state};\n    await go(now); // the new worker")
+sub('''and nothing is left at the old one");\n''', f'''and nothing is left at the old one");\n    if (process.env.STATES) console.log(`  run ${{n}}: installing/waiting/active at the second visit ${{at1}}`);\n''')
+sub('''    time = "since";\n    await go(`${old}?from=before`);''', f'''    time = "since";
+    if (process.env.PROBE) {{
+      await go("");
+      await wait(+process.env.PROBE);
+      const s1 = await {state};
+      await renewed();
+      const words = () => page.evaluate(() => {{ const b = document.querySelector(".kits .keep"); return `${{b.hidden ? "hidden" : b.disabled ? "greyed" : "ready"}} | ${{document.querySelector(".kits .kept").textContent}}`; }});
+      const all = [`at ${{process.env.PROBE}} ms ${{s1}}`, `before: ${{await words()}}`];
+      await page.evaluate(() => document.querySelector(".kits .keep").click());
+      for (let i = 0; i < 40; i++) {{ await wait(1000); const it = await words(); if (all.at(-1) !== it) all.push(it); }}
+      await go("");
+      await wait(2500);
+      all.push(`after a reload: ${{await words()}}`);
+      await page.evaluate(() => document.querySelector(".kits .keep").click());
+      await wait(15000);
+      all.push(`and pressed again: ${{await words()}}`);
+      throw new Error(`PROBE ${{all.join("\\n        ")}}`);
+    }}
+    await go(`${{old}}?from=before`);''')
+sub('''  await page.screenshot({ path: join(shots, "moved-desktop.png") })''', '''  if (process.env.HEAL && wrong.length && time === "since") {
+    const tell = [];
+    try {
+      time = "away";
+      await go(now); await drawn(page);
+      await go(old); await until(() => at() === now, "goes on"); await drawn(page); await front();
+      tell.push("meanwhile the lab, its old address and the front page open without a network");
+      time = "since";
+      await go(now);
+      await keeps((all) => all.includes(now) && !all.some((url) => url.startsWith("demo/")), "still there");
+      tell.push("and the visit after clears the old address");
+    } catch (e) { tell.push(`NOT HEALED ${e.message.slice(0, 300)}`); }
+    console.log(`  run ${n}: ${tell.join(", ")}`);
+  }
+  await page.screenshot({ path: join(shots, "moved-desktop.png") })''')
+sub('''  trouble.push(...wrong);
+  await context.close();
+  its.close();
+}
+/** What a visitor''', '''  trouble.push(...wrong);
+  await context.close();
+  its.close();
+  return wrong;
+}
+/** What a visitor''')
+sub("  for (const name of names) {\n", '''  if (engine !== "chromium") return browser.close();
+  {
+    const runs = +(process.env.RUNS ?? 1), par = +(process.env.PAR ?? 1);
+    let next = 0, bad = 0, longest = 0;
+    await Promise.all(Array.from({ length: par }, async () => { while (next < runs) { const n = ++next, t = Date.now(); const wrong = await moved(browser, { n, lowest, drawn, say: (line) => say(line.split("\\n").map((it) => it.slice(0, 260)).join("\\n")) }); longest = Math.max(longest, Date.now() - t); if (wrong.length) bad++; } }));
+    console.log(`RESULT ${process.env.TRIAL}: ${runs - bad} of ${runs} passed, longest ${(longest / 1000).toFixed(1)} s`);
+    await browser.close();
+    return;
+  }
+  for (const name of names) {
+''')
+open(f"tests/trial-{sys.argv[1]}.mjs", "w").write(s)
