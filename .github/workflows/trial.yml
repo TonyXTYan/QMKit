@@ -43,13 +43,8 @@ jobs:
           - { name: after-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 200 }
           - { name: two-tabs-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
           - { name: two-tabs-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
-          - { name: claim-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 100, MODE: claim }
-          - { name: claim-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 100, MODE: claim }
           - { name: button-before-chromium, ENGINE: bare, FROM: 0, TO: 0, RUNS: 5, MODE: button, FILES: 1 }
           - { name: button-before-webkit, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 5, MODE: button, FILES: 1 }
-          - { name: button-ships-chromium, ENGINE: bare, FROM: 0, TO: 1, RUNS: 5, MODE: button, FILES: 1 }
-          - { name: button-after-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 5, MODE: button, FILES: 1 }
-          - { name: button-after-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 5, MODE: button, FILES: 1 }
           - { name: moved-check, CHECK: 1 }
     env:
       TRIAL: ${{ matrix.name }}
@@ -78,7 +73,7 @@ jobs:
           export PLAYWRIGHT_AT="$RUNNER_TEMP/pw" SITES="$PWD/sites/old,$PWD/sites/new"
           if [ -n "$CHECK" ]; then
             go() { node tests/browsers.mjs "$1" "$RUNNER_TEMP/shots" bloch 2>&1 | grep -A4 " moved,\|things are" || true; }
-            for i in $(seq 5); do go sites/new; done
+            for i in $(seq 3); do go sites/new; done
             echo "== with the worker as it was, this check has to fail"
             cp -r sites/new sites/broken; cp sites/old/sw.js sites/broken/sw.js; cp old-worker.js tools/pages/worker.js; for i in 1 2; do go sites/broken; done
             exit

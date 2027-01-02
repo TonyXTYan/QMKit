@@ -8,11 +8,13 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-const E = process.env, AT = "/QMKit/", N = +(E.RUNS ?? 40), FILES = +(E.FILES ?? 40), PAGE = +(E.PAGE ?? 150), LATE = +(E.LATE ?? 60), MODE = E.MODE ?? "lab", sites = E.SITES.split(",");
+const E = process.env, AT = "/QMKit/", N = +(E.RUNS ?? 40), FILES = +(E.FILES ?? 40), PAGE = +(E.PAGE ?? 150), LATE = +(E.LATE ?? 210), MODE = E.MODE ?? "lab", sites = E.SITES.split(",");
 const playwright = createRequire(join(resolve(E.PLAYWRIGHT_AT), "x.js"))("playwright");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".mp4": "video/mp4", ".woff2": "font/woff2" };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 let gen = 0, late = 0, finish;
+const signal = () => { let go; const it = new Promise((done) => (go = done)); it.go = go; return it; };
+let hold = false, asked = signal(), shown = signal(); // the new worker is asked for, and the lab's page
 const over = new Promise((done) => (finish = done)), runs = [];
 const page = `<!doctype html><title>race</title><script type="module">
 const AT = "${AT}", MODE = "${MODE}", TWO = ${!!E.TWO}, GIVE_UP = 45000;
@@ -37,11 +39,13 @@ async function lab(i) {
   const other = TWO ? show("lab/bloch/?first=" + i) : null;
   if (other) await other.took();
   const late = Math.round(Math.random() * ${LATE});
-  await say({ gen: 2 * i + 1, late });
-  const it = show("lab/bloch/?n=" + i);
+  await say({ gen: 2 * i + 1, late, hold: true });
   let gone = null;
   first.addEventListener("statechange", () => { if (first.state === "redundant") gone ??= Date.now(); });
-  reg.update().catch(() => {});
+  let refused = null;
+  reg.update().catch((e) => { refused = String(e); });
+  const inTime = await say({ asked: true }); // the browser has asked for the new worker, and gets it only once the lab opens
+  const it = show("lab/bloch/?n=" + i);
   const took = await it.took(), under = gone !== null && (took === null || gone < it.t + took);
   await until(() => !reg.installing, 10000);
   await wait(Math.random() * 300);
@@ -54,7 +58,7 @@ async function lab(i) {
   const atBack = first.state;
   await closed(back);
   const t = Date.now(), swapped = await until(() => first.state === "redundant" && reg.active?.state === "activated" && !reg.waiting, 15000);
-  return { took, under, open, again, atBack, swapped: swapped ? Date.now() - t : null };
+  return { took, under, late, goneAt: gone && gone - it.t, inTime, refused, open, again, atBack, swapped: swapped ? Date.now() - t : null };
 }
 async function claim(i) { // the first visit of all: the site's first worker comes while another tab is loading
   await say({ gen: 2 * i + 1, late: 0 });
@@ -93,8 +97,10 @@ const server = createServer(async (ask, answer) => {
   if (path === "/race.html") return answer.writeHead(200, { "content-type": "text/html" }).end(page);
   if (path === "/say") {
     let text = ""; for await (const it of ask) text += it;
-    const it = JSON.parse(text); answer.end("ok");
-    if (it.gen) { gen = it.gen; late = it.late; return; }
+    const it = JSON.parse(text);
+    if (it.asked) return answer.end(await Promise.race([asked.then(() => "yes"), wait(3000).then(() => "no")]));
+    if (it.gen) { gen = it.gen; late = it.late; hold = !!it.hold; asked = signal(); shown = signal(); return answer.end("ok"); }
+    answer.end("ok");
     if (it.over) return finish();
     runs.push(it);
     console.log(`  ${JSON.stringify(it)}`);
@@ -105,9 +111,9 @@ const server = createServer(async (ask, answer) => {
   if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!file || !existsSync(file)) return answer.writeHead(404).end();
   let all = readFileSync(file);
-  if (path === `${AT}sw.js`) { all = `${all}\n// ${gen}\n`; await wait(late); }
+  if (path === `${AT}sw.js`) { all = `${all}\n// ${gen}\n`; asked.go(); if (hold) await Promise.race([shown, wait(5000)]); await wait(late); }
   else if (/\.(js|css)$/.test(file)) await wait(FILES);
-  else if (gen % 2 && path === `${AT}lab/bloch/`) await wait(PAGE);
+  else if (gen % 2 && path === `${AT}lab/bloch/`) { shown.go(); await wait(PAGE); }
   if (/\.(html|js|css|json)$/.test(file) && path !== `${AT}sw.js`) { // every build has marks of its own
     const turn = (m) => createHash("md5").update(m + gen).digest("hex").slice(0, 10);
     all = all.toString().replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, m) => v + turn(m));
