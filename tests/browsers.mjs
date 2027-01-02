@@ -87,6 +87,14 @@ async function moved(browser, { lowest, drawn, say }) {
   const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
   const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
   const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
+  /** Waits until the site's own worker is the one at work. The one from before stays until it has done what it was asked, such as the front page with all its pictures, and hears what a page sends until then. */
+  const renewed = async () => {
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); // from here on the browser knows of the new one, however far that has come
+    await until(() => page.evaluate(async () => {
+      const { installing, waiting, active } = await navigator.serviceWorker.getRegistration();
+      return !installing && !waiting && active?.state === "activated";
+    }), "the new worker takes over", 45000);
+  };
   const front = async () => {
     await go("");
     await page.locator("#labs .card").first().waitFor();
@@ -107,6 +115,7 @@ async function moved(browser, { lowest, drawn, say }) {
     assert.ok(been.includes(`${now}?from=before`), `with its settings: ${been.join(" ")}`);
     await drawn(page);
     await keeps((all) => all.includes(now), "the lab is kept at its new address");
+    await renewed();
     await go(now); // the new worker has the page from here on
     await keeps((all) => all.includes(now) && !all.some((url) => url.startsWith("demo/")), "and nothing is left at the old one");
 
