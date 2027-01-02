@@ -14,6 +14,10 @@ import numpy as np
 
 from . import _qmkit_rs
 
+_ABI = 23
+if _qmkit_rs.ABI_VERSION != _ABI:
+    raise ImportError(f"qmkit_rs: the extension (ABI {_qmkit_rs.ABI_VERSION}) does not match this wrapper (ABI {_ABI})")
+
 __version__ = _qmkit_rs.__version__
 __all__ = ["Grid", "Grid2D", "Hydrogen", "Superposition", "bell", "bragg", "cavity", "condensate", "conventions", "cooling", "density", "eraser", "evolve1d", "evolve2d",
            "feedback", "fermi", "field", "fluid", "fock", "fourier", "frames", "ghost", "grover", "hbt", "hom", "hubbard", "hydrogen", "ions", "lattice", "levels", "lindblad", "matrix",
@@ -25,8 +29,8 @@ _OP = dict(grid_axes=1, to_k=2, from_k=3, norm=4, normalize=5, overlap=6, moment
            split_step_2d=90, mask_2d=91, norm_2d=92, overlap_2d=93, marginals_2d=94, moments_2d=95, product_2d=96, flux_tube=97,
            wigner=100, cat=101, hydrogen=110, qubit=120, bell=130, eraser=140, ghost=150,
            paths=160, hom=170, frames=180, lattice=190, zeno=200,
-           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, teleport=360, bragg=370,
-           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, fluid=500, fermi=510, perturb=520, cooling=530, field=540)
+           grover=300, shor=310, ions=320, hbt=330, spin=340, condensate=350, slab_mode=351, teleport=360, bragg=370,
+           matrix=400, density=410, lindblad=420, fock=430, cavity=440, levels=450, hubbard=460, uncertainty=470, conventions=480, feedback=490, filtered_moments=491, fluid=500, fermi=510, perturb=520, cooling=530, field=540)
 
 
 def _flat(parts, out):
@@ -1455,6 +1459,13 @@ class Trap:
 
 
 class _Condensate:
+    @staticmethod
+    def slab_mode(height, coupling, density, k, profile="periodic", m=1.0, hbar=1.0):
+        if profile not in ("periodic", "sine"):
+            raise ValueError("profile must be periodic or sine")
+        v = _call("slab_mode", height, coupling, density, k, int(profile == "sine"), m, hbar)
+        return dict(zip(("overlap", "planar", "mu", "speed", "omega"), v.tolist()))
+
     Trap = Trap
     trap = Trap
 
@@ -1851,6 +1862,11 @@ class _Control:
 
 
 class _Feedback:
+    @staticmethod
+    def filtered_moments(omega, gain, bandwidth, noise, m=1.0):
+        v = _call("filtered_moments", omega, gain, bandwidth, noise, m)
+        return dict(zip(("xx", "xv", "xz", "vv", "vz", "zz", "potential", "kinetic", "total", "inferred"), v.tolist()))
+
     oscillator = WatchedOscillator
 
 

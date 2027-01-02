@@ -36,6 +36,7 @@ public function of the library is on this page and that every theorem named here
 
 | Function | What is proved | Theorem |
 |---|---|---|
+| `slab_mode` | for a fixed profile, scaling thickness and coupling together preserves the interaction energy, and the squared frequency gives the Bogoliubov dispersion | `SlabMode.scale`, `SlabMode.dispersion` |
 | `polylog` | the sum and both expansions near 1 are within $2\cdot10^{-15}$ of $`\mathrm{Li}_s`$ | `Polylog.loop_error`, `Polylog.li_two_near`, `Polylog.li_three_near`, `Polylog.li_four_near` |
 | `Trap.chemical` | the parabola with this chemical potential holds the condensed atoms | `Trap.chemical_holds` |
 | `Trap.fraction`, `Trap.fugacity` | each equation has one root, and the halving comes to it. At the critical temperature the thermal cloud holds all atoms and no more | `Trap.critical`, `Trap.fraction_root`, `Trap.fraction_halves`, `Trap.fugacity_root`, `Trap.fugacity_halves` |
@@ -107,6 +108,7 @@ public function of the library is on this page and that every theorem named here
 
 | Function | What is proved | Theorem |
 |---|---|---|
+| `filtered_moments` | the returned moments solve the stationary covariance equations, and the excess energy above the displacement estimate is half the mass times the gain, bandwidth and position variance | `SlabMode.stationary`, `SlabMode.energy_gap` |
 | `oscillator`, `Oscillator.thermal`, `Oscillator.energy` | `variances` is where the filter settles, from every start, and nowhere else. `floor` holds for every force | `Feedback.settled`, `Feedback.settled_unique`, `Settle.settles`, `Feedback.floor_le`, `Feedback.purity_eq` |
 | `Oscillator.stepper`, `Stepper.step`, `Stepper.follow` | the closed forms are the integrals over the step, and no step leaves a state that uncertainty forbids | `Feedback.push_eq`, `Feedback.stir_eq`, `Feedback.after_physical` |
 | `Oscillator.control`, `Control.force` | the loop is stable, rests in one state, and costs least at its price | `Feedback.loop_stable`, `Feedback.wander_rests`, `Feedback.wander_unique`, `Feedback.control_is_best` |

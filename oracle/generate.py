@@ -2360,6 +2360,44 @@ for f, n, length, center in FIELD:
     for at in (0, n - 1):
         add("field.sample", {**g, "normals": normals, "at": at}, mp.re(drawn[at]), 1e-11, 1e-13)
 
+
+def slab_and_filtered_mode():
+    # Project the normalised axial wave by quadrature. Read the free frequency from the
+    # eigenvalues of the linearised Gross–Pitaevskii system, and the speed from dμ/dn.
+    for height, coupling, density, k, profile, mass, hbar in (
+        (2, 1, 1, 1, "periodic", 1, 1),
+        (0.7, 1.2, 2.1, -1.7, "sine", 0.8, 1.3),
+        (1.5, 0, 3, 2, "periodic", 2, 0.4),
+    ):
+        p = dict(height=height, coupling=coupling, density=density, k=k, profile=profile, m=mass, hbar=hbar)
+        H, g, n, q, M, hb = map(mp.mpf, (height, coupling, density, k, mass, hbar))
+        wave = (lambda z: 1 / mp.sqrt(H)) if profile == "periodic" else (lambda z: mp.sqrt(2 / H) * mp.sin(pi * z / H))
+        overlap = mp.quad(lambda z: wave(z)**4, [0, H])
+        chemical = lambda rho: g * overlap * rho
+        speed = mp.sqrt(n * mp.diff(chemical, n) / M)
+        e = hb**2 * q**2 / (2 * M)
+        A = mp.matrix([[0, e], [-e - 2 * chemical(n), 0]]) / hb
+        omega = max(mp.im(x) for x in mp.eig(A, left=False, right=False))
+        for key, value in dict(overlap=overlap, planar=g * overlap, mu=chemical(n), speed=speed, omega=omega).items():
+            add("condensate.slab_mode", {**p, "of": key}, value)
+
+    # Solve A C + C Aᵀ = −S b bᵀ as nine linear equations. The same white noise
+    # enters the filter and the velocity, so the forcing includes a cross term.
+    for omega, gain, bandwidth, noise, mass in ((0.85, 0.5, 3, 0.2, 1), (2.4, 0.17, 8, 0.35, 1.8)):
+        p = dict(omega=omega, gain=gain, bandwidth=bandwidth, noise=noise, m=mass)
+        w, g, B, S, M = map(mp.mpf, (omega, gain, bandwidth, noise, mass))
+        A = mp.matrix([[0, 1, 0], [-w**2 - g * B, 0, g * B], [B, 0, -B]])
+        b = mp.matrix([0, -g * B, B])
+        L = kron(A, mp.eye(3)) + kron(mp.eye(3), A)
+        C = mp.lu_solve(L, -S * kron(b, b))
+        potential, kinetic = M * w**2 * C[0] / 2, M * C[4] / 2
+        moments = dict(xx=C[0], xv=C[1], xz=C[2], vv=C[4], vz=C[5], zz=C[8])
+        for key, value in dict(**moments, potential=potential, kinetic=kinetic, total=potential + kinetic, inferred=2 * potential).items():
+            add("feedback.filtered_moments", {**p, "of": key}, value, atol=1e-14)
+
+
+slab_and_filtered_mode()
+
 out = pathlib.Path(__file__).with_name("oracle.csv")
 with out.open("w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=["id", "func", "params", "expected", "rtol", "atol"], lineterminator="\n")

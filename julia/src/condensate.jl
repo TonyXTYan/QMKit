@@ -1,7 +1,37 @@
 "A trapped Bose gas that condenses, and how it looks after a flight."
 module Condensate
 
-import ..QMKit: Model, bisect, chemical, cloud, column, core, floats, fraction, fugacity, invalid, scales, @nonnegative, @positive, @share
+import ..QMKit: Model, bisect, chemical, cloud, column, core, floats, fraction, fugacity, invalid, scaled_product, scales, @nonnegative, @positive, @share
+
+"Projection of a contact interaction onto one axial mode, with density per unit area."
+function slab_mode(; height, coupling, density, k, profile = :periodic, m = 1, hbar = 1)
+    periodic = profile in (:periodic, "periodic")
+    periodic || profile in (:sine, "sine") || invalid("profile must be periodic or sine")
+    @positive height density m hbar
+    @nonnegative coupling
+    height, coupling, density, k, m, hbar = floats(height, coupling, density, k, m, hbar)
+    all(isfinite, (height, coupling, density, k, m, hbar)) || invalid("slab_mode needs finite numbers")
+    shape = periodic ? one(height) : oftype(height, 1.5)
+    overlap = shape / height
+    planar = scaled_product((shape, coupling), (height,))
+    interaction = (density, coupling, shape)
+    mu = scaled_product(interaction, (height,))
+    # Take the square root before applying the full scale, even if mu rounded to zero.
+    speed = scaled_product(interaction, (height, m); root = true)
+    # Scale both terms so a subnormal frequency rounds only after hypot.
+    function frequency(unit)
+        sound = scaled_product((interaction..., k, k), (height, m, unit, unit); root = true)
+        recoil = scaled_product((hbar, k, k), (oftype(m, 2), m, unit))
+        return hypot(sound, recoil)
+    end
+    omega = frequency(one(k))
+    if omega isa Base.IEEEFloat && !iszero(k) && omega < floatmin(typeof(omega))
+        unit = eps(typeof(omega))
+        omega = frequency(unit) * unit
+    end
+    all(isfinite, (overlap, planar, mu, speed, omega)) || invalid("slab_mode result is outside the finite range")
+    return (; overlap, planar, mu, speed, omega)
+end
 
 const ZETA2 = π^2 / 6
 const ZETA3 = 1.2020569031595942

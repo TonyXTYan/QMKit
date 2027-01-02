@@ -43,6 +43,28 @@ const PI = Math.PI;
 const SQRT_2PI = Math.sqrt(2 * PI);
 
 // --- checks and helpers -----------------------------------------------------------------------------------------------
+// Short products of finite, non-negative factors. Keep powers of two separate
+// until after division and the optional square root, even for subnormal inputs.
+function scaledProduct(top, bottom = [], root = false) {
+  if (top.includes(0)) return 0;
+  let value = 1, power = 0;
+  for (const [factors, divide] of [[top, false], [bottom, true]]) {
+    for (const x of factors) {
+      const e = Math.max(-1022, Math.min(1023, Math.floor(Math.log2(x))));
+      const f = x / 2 ** e;
+      value = divide ? value / f : value * f;
+      power += divide ? -e : e;
+    }
+  }
+  if (root) {
+    if (power % 2) { value *= 2; power--; }
+    value = Math.sqrt(value);
+    power /= 2;
+  }
+  // Apply the normal part last so rounding to a subnormal happens just once.
+  const e = Math.max(-1022, Math.min(1023, power));
+  return value * 2 ** (power - e) * 2 ** e;
+}
 function positive(obj) {
   for (const [k, v] of Object.entries(obj)) {
     if (!(v > 0)) throw new RangeError(`${k} must be positive, got ${v}`);
@@ -3594,6 +3616,29 @@ class Trap {
   }
 }
 const condensate = Object.freeze({
+  /** One prescribed axial mode at fixed areal density. The sine profile is frozen. */
+  slabMode({ height, coupling, density, k, profile = "periodic", m = 1, hbar = 1 }) {
+    if (!["periodic", "sine"].includes(profile)) throw new RangeError("profile must be periodic or sine");
+    positive({ height, density, m, hbar });
+    if (![height, coupling, density, k, m, hbar].every(Number.isFinite) || coupling < 0) throw new RangeError("slabMode needs finite inputs and non-negative coupling");
+    const shape = profile === "periodic" ? 1 : 1.5;
+    const overlap = shape / height;
+    const planar = scaledProduct([coupling, shape], [height]);
+    const interaction = [density, coupling, shape];
+    const mu = scaledProduct(interaction, [height]);
+    const speed = scaledProduct(interaction, [height, m], true);
+    const q = Math.abs(k);
+    // Scale the outer wave number so a subnormal frequency rounds only after hypot.
+    function frequency(outer) {
+      const acoustic = scaledProduct([...interaction, outer, outer], [height, m], true);
+      const recoil = scaledProduct([hbar, q, outer], [2, m]);
+      return Math.hypot(acoustic, recoil);
+    }
+    let omega = frequency(q);
+    if (q && omega < 2 ** -1022) omega = frequency(q / Number.EPSILON) * Number.EPSILON;
+    if (![overlap, planar, mu, speed, omega].every(Number.isFinite)) throw new RangeError("slabMode result is outside the finite range");
+    return { overlap, planar, mu, speed, omega };
+  },
   trap: (opts) => new Trap(opts),
   polylog(order, z) {
     if (![2, 3, 4].includes(order)) throw new RangeError(`order must be 2, 3 or 4, got ${order}`);
@@ -4983,7 +5028,30 @@ class Control {
   }
   force({ x, p }) { return -this.gain * numberFrom("p", p) - this._m * this.stiffness * numberFrom("x", x); }
 }
-const feedback = Object.freeze({ oscillator: (opts) => new WatchedOscillator(opts) });
+const feedback = Object.freeze({
+  oscillator: (opts) => new WatchedOscillator(opts),
+  /** Stationary moments for feedback against the derivative of the filtered position. Only the detector noise drives the mode. */
+  filteredMoments({ omega, gain, bandwidth, noise, m = 1 }) {
+    positive({ omega, gain, bandwidth, m });
+    if (![omega, gain, bandwidth, noise, m].every(Number.isFinite) || noise < 0) throw new RangeError("filteredMoments needs finite inputs and non-negative noise");
+    const xx = scaledProduct([gain, noise, 0.5]);
+    const zz = scaledProduct([bandwidth, noise, 0.5]);
+    const vz = -scaledProduct([gain, bandwidth, noise, 0.5]);
+    // Scale the sum ω² + γB before forming it. An energy can be representable
+    // even when the corresponding variance rounds to zero.
+    const scale = Math.max(omega, Math.sqrt(gain) * Math.sqrt(bandwidth));
+    const a = (omega / scale) ** 2;
+    const b = scaledProduct([gain, bandwidth], [scale, scale]);
+    const base = [gain, noise, scale, scale];
+    const vv = scaledProduct([...base, a + b, 0.5]);
+    const inferred = scaledProduct([m, omega, omega, gain, noise, 0.5]);
+    const potential = scaledProduct([m, omega, omega, gain, noise, 0.25]);
+    const kinetic = scaledProduct([...base, m, a + b, 0.25]);
+    const total = scaledProduct([...base, m, 2 * a + b, 0.25]);
+    if (![xx, zz, vz, vv, inferred, total].every(Number.isFinite)) throw new RangeError("filteredMoments result is outside the finite range");
+    return { xx, xv: 0, xz: 0, vv, vz, zz, potential, kinetic, total, inferred };
+  },
+});
 
 // --- a flat quantum fluid -----------------------------------------------------------------------------------------------------------
 const CORE = 1 / 0.8249 ** 2; // n = r²/(r² + CORE·ξ²) has the right slope in the middle of a vortex (Bradley and Anderson, PRX 2, 041001)

@@ -2,7 +2,7 @@
 
 import math
 
-from ._check import positive
+from ._check import positive, scaled_product
 
 
 def _number(name, v, least=-math.inf):
@@ -150,3 +150,33 @@ class Control:
 
 def oscillator(strength, efficiency=1.0, heating=0.0, omega=1.0, m=1.0, hbar=1.0):
     return Oscillator(strength, efficiency, heating, omega, m, hbar)
+
+
+def filtered_moments(omega, gain, bandwidth, noise, m=1.0):
+    """Stationary moments of displacement, velocity and filtered position.
+
+    Detector noise of the given two-sided intensity is the only drive. The acceleration
+    opposes the derivative of the filter output, with no delay or quantum back-action.
+    """
+    positive(omega=omega, gain=gain, bandwidth=bandwidth, m=m)
+    omega, gain, bandwidth, noise, m = (_number(key, v, 0) for key, v in (
+        ("omega", omega), ("gain", gain), ("bandwidth", bandwidth), ("noise", noise), ("m", m)))
+    xx = scaled_product((gain, noise, 0.5))
+    zz = scaled_product((bandwidth, noise, 0.5))
+    vz = -scaled_product((gain, bandwidth, noise, 0.5))
+    # Normalise both terms of omega² + gain * bandwidth before adding.
+    scale = max(omega, math.sqrt(gain) * math.sqrt(bandwidth))
+    spring = (omega / scale)**2
+    extra = scaled_product((gain, bandwidth), (scale, scale))
+    velocity = (gain, noise, scale, scale)
+    vv = scaled_product((*velocity, spring + extra, 0.5))
+    # The mass can restore a scale lost in the rounded covariances.
+    displacement = (m, gain, noise, omega, omega)
+    inferred = scaled_product((*displacement, 0.5))
+    potential = scaled_product((*displacement, 0.25))
+    kinetic = scaled_product((*velocity, spring + extra, m, 0.25))
+    total = scaled_product((*velocity, 2 * spring + extra, m, 0.25))
+    if not all(map(math.isfinite, (xx, zz, vz, vv, inferred, total))):
+        raise ValueError("filtered_moments result is outside the finite range")
+    return dict(xx=xx, xv=0.0, xz=0.0, vv=vv, vz=vz, zz=zz, potential=potential,
+                kinetic=kinetic, total=total, inferred=inferred)

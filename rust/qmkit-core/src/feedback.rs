@@ -1,6 +1,6 @@
 //! An oscillator whose position is watched all the time, and a force that answers (spec/api.md, `feedback`).
 
-use crate::{invalid, positive, Result};
+use crate::{invalid, positive, scaled_product, Result};
 
 fn number(name: &str, v: f64) -> Result<()> {
     if v.is_finite() {
@@ -310,4 +310,76 @@ impl Control {
     pub fn force(&self, x: f64, p: f64) -> f64 {
         -self.gain * p - self.m * self.stiffness * x
     }
+}
+
+/// Stationary second moments of displacement, velocity and filter output, and mean energies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FilteredMoments {
+    pub xx: f64,
+    pub xv: f64,
+    pub xz: f64,
+    pub vv: f64,
+    pub vz: f64,
+    pub zz: f64,
+    pub potential: f64,
+    pub kinetic: f64,
+    pub total: f64,
+    pub inferred: f64,
+}
+
+/// Feedback acceleration is minus the gain times the derivative of the filtered position.
+/// Only the detector's two-sided white noise drives this classical oscillator.
+pub fn filtered_moments(
+    omega: f64,
+    gain: f64,
+    bandwidth: f64,
+    noise: f64,
+    m: f64,
+) -> Result<FilteredMoments> {
+    positive(&[
+        ("omega", omega),
+        ("gain", gain),
+        ("bandwidth", bandwidth),
+        ("m", m),
+    ])?;
+    from_zero("noise", noise)?;
+    for (name, value) in [
+        ("omega", omega),
+        ("gain", gain),
+        ("bandwidth", bandwidth),
+        ("m", m),
+    ] {
+        number(name, value)?;
+    }
+    let product = |xs: &[f64]| scaled_product(xs, &[], false);
+    let xx = product(&[gain, noise, 0.5]);
+    let zz = product(&[bandwidth, noise, 0.5]);
+    let vz = -product(&[gain, bandwidth, noise, 0.5]);
+    // Scale ω² + γB. Mass can bring a tiny variance back into range.
+    let scale = omega.max(gain.sqrt() * bandwidth.sqrt());
+    let a = (omega / scale).powi(2);
+    let b = scaled_product(&[gain, bandwidth], &[scale, scale], false);
+    let vv = product(&[gain, noise, scale, scale, a + b, 0.5]);
+    let inferred = product(&[m, omega, omega, gain, noise, 0.5]);
+    let potential = product(&[m, omega, omega, gain, noise, 0.25]);
+    let kinetic = product(&[gain, noise, scale, scale, m, a + b, 0.25]);
+    let total = product(&[gain, noise, scale, scale, m, 2.0 * a + b, 0.25]);
+    if ![xx, zz, vz, vv, inferred, total]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        return invalid("filtered_moments result is outside the finite range");
+    }
+    Ok(FilteredMoments {
+        xx,
+        xv: 0.0,
+        xz: 0.0,
+        vv,
+        vz,
+        zz,
+        potential,
+        kinetic,
+        total,
+        inferred,
+    })
 }

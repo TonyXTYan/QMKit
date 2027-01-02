@@ -31,14 +31,14 @@ ShorPower; ShorOrder; ShorQubits; ShorConvergents; ShorPeriod; ShorFactors; Shor
 IonsGate; IonsDesign; ZenoDriven; ZenoPopulation; ZenoDecay;
 HbtLength; HbtG2; HbtFilling;
 SpinMatrices; SpinRotation; SpinKernel; SpinTwisted; SpinTwist; SpinEvolve; SpinMoments; SpinSqueezing;
-CondensateTrap; CondensatePolylog;
+CondensateSlabMode; CondensateTrap; CondensatePolylog;
 FermiTrap; FermiIntegral;
 TeleportArrows; TeleportFix; TeleportFidelity; TeleportIntact; TeleportRegister; TeleportSwap;
 BraggPulse; BraggEffectiveRabi; BraggTwoLevel;
 MatrixEigh; MatrixEvolve; MatrixKron;
 DensityPure; DensityPartialTrace; DensityReduce; DensityExpect; DensityPurity; DensityEntropy; DensityConcurrence;
 LindbladEvolve; LindbladSteady; LindbladStepper; LindbladTrajectory; LindbladMonitor;
-FeedbackOscillator; FieldScalar;
+FeedbackFilteredMoments; FeedbackOscillator; FieldScalar;
 FluidDampedMode; FluidFlat; FluidBox; FluidLikeness; FluidNextGap; FluidLink; FluidNearest; FluidWorldlines; FluidGas;
 FockLower; FockPoisson; FockCoherent; FockModes; FockBeamSplitter; FockFermions;
 CavityJaynesCummings;

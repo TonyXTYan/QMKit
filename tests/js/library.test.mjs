@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { load } from "../../rust/qmkit-wasm/js/qmkit_wasm.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wasmPath = join(root, "rust", "target", "wasm32-unknown-unknown", "release", "qmkit_wasm.wasm");
@@ -18,11 +19,23 @@ const impls = {
   "qmkit.js": async () => import(pathToFileURL(join(root, "js", "qmkit.js")).href),
   wasm: async () => {
     if (!existsSync(wasmPath)) return null;
-    const { load } = await import(pathToFileURL(join(root, "rust", "qmkit-wasm", "js", "qmkit_wasm.js")).href);
     return load(readFileSync(wasmPath));
   },
 };
 const wanted = (process.env.QMKIT_JS ?? "qmkit.js,wasm").split(",");
+
+test("the loader rejects ABI 22 before exposing the slab and feedback operations", () => {
+  // (module (func (export "qmkit_abi_version") (result i32) i32.const 22))
+  const name = new TextEncoder().encode("qmkit_abi_version");
+  const previous = Uint8Array.of(
+    0, 97, 115, 109, 1, 0, 0, 0, // magic and version
+    1, 5, 1, 96, 0, 1, 127, // () → i32
+    3, 2, 1, 0, // one function
+    7, name.length + 4, 1, name.length, ...name, 0, 0,
+    10, 6, 1, 4, 0, 65, 22, 11,
+  );
+  assert.throws(() => load(previous), /ABI 22.*does not match this loader/);
+});
 
 // --- oracle ---------------------------------------------------------------------------------------------------------------
 function parseCsv(text) {
@@ -265,6 +278,8 @@ function evaluate(qm, func, p) {
     const v = perturbed(qm, func.slice(8).replace(/_(re|im)$/, ""), p);
     return typeof v === "number" ? v : func.endsWith("_im") ? v.im : v.re;
   }
+  if (func === "condensate.slab_mode") return qm.condensate.slabMode(p)[p.of];
+  if (func === "feedback.filtered_moments") return qm.feedback.filteredMoments(p)[p.of];
   if (func.startsWith("feedback.")) return watched(qm, func.slice(9), p);
   if (func.startsWith("field.")) return ofField(qm, func.slice(6), p);
   if (func.startsWith("fluid.")) {
@@ -509,6 +524,44 @@ for (const name of wanted) {
     continue;
   }
   loaded[name] = qm;
+
+  test(`${name}: extreme masses keep representable mode frequencies and energies`, () => {
+    const relative = (x, target) => assert.ok(Math.abs(x / target - 1) < 2e-14, `${x} vs ${target}`);
+    const mode = qm.condensate.slabMode({ height: 1, coupling: 1e-200, density: 1, m: 1e200, k: 1e-100 });
+    relative(mode.speed, 1e-200);
+    relative(mode.omega, 1e-300);
+    // Sound and recoil are each 3/8 of the smallest positive double.
+    const k = 2 ** -537;
+    const edge = qm.condensate.slabMode({ height: 1, coupling: 9 * k / 64, density: k, k: -k, hbar: 0.75 });
+    assert.equal(edge.omega, Number.MIN_VALUE);
+    const free = qm.condensate.slabMode({ height: 1, coupling: 0, density: 1, m: 1e308, k: 1e100, hbar: 1e210 });
+    relative(free.omega, 5e101);
+    const loop = { omega: 1e-100, gain: 1, bandwidth: 1, noise: 2e-200, m: 1e200 };
+    const r = qm.feedback.filteredMoments(loop);
+    relative(r.inferred, 1e-200);
+    relative(r.potential, 5e-201);
+    relative(r.kinetic, 0.5);
+    relative(qm.feedback.filteredMoments({ ...loop, gain: 1e-200, omega: 1e100 }).inferred, 1);
+  });
+
+  test(`${name}: a planar mode and its energy under filtered feedback`, () => {
+    const slab = { height: 2, coupling: 2, density: 1, k: 1 };
+    const mode = qm.condensate.slabMode(slab);
+    assert.equal(mode.speed, 1);
+    assert.equal(mode.omega, qm.condensate.slabMode({ ...slab, height: 1, coupling: 1, k: -1 }).omega);
+    assert.equal(qm.condensate.slabMode({ ...slab, profile: "sine" }).planar, 1.5);
+    assert.equal(qm.condensate.slabMode({ ...slab, k: 0 }).omega, 0);
+    const loop = { omega: mode.omega, gain: 0.5, bandwidth: 3, noise: 0.2 };
+    const r = qm.feedback.filteredMoments(loop);
+    assert.ok(Math.abs(r.total / r.inferred - 1.6) < 1e-14);
+    assert.ok(Object.values(qm.feedback.filteredMoments({ ...loop, noise: 0 })).every((v) => v === 0));
+    for (const bad of [{ height: 0 }, { k: NaN }, { profile: "other" }, { density: -1 }, { coupling: -1 }, { m: Infinity }]) {
+      assert.throws(() => qm.condensate.slabMode({ ...slab, ...bad }), RangeError);
+    }
+    for (const bad of [{ omega: 0 }, { gain: -1 }, { bandwidth: Infinity }, { noise: -1 }, { m: 0 }]) {
+      assert.throws(() => qm.feedback.filteredMoments({ ...loop, ...bad }), RangeError);
+    }
+  });
 
   test(`${name}: oracle (${rows.length} rows)`, () => {
     for (const row of rows) {

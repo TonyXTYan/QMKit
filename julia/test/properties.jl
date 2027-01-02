@@ -1225,3 +1225,39 @@ end
         @test_throws ArgumentError bad()
     end
 end
+
+@testset "Slab sound and filtered feedback" begin
+    uniform = qm.Condensate.slab_mode(height = 2, coupling = 2, density = 1, k = 1)
+    @test uniform.omega == qm.Condensate.slab_mode(height = 1, coupling = 1, density = 1, k = -1).omega
+    @test qm.Condensate.slab_mode(height = 1, coupling = 1, density = 1, k = 0, profile = "sine").planar == 1.5
+    @test_throws ArgumentError qm.Condensate.slab_mode(height = 1, coupling = 1, density = 1, k = 0, profile = "other")
+    r = qm.Feedback.filtered_moments(omega = uniform.omega, gain = 0.5, bandwidth = 3, noise = 0.2)
+    @test r.total / r.inferred ≈ 1.6
+    @test_throws ArgumentError qm.Feedback.filtered_moments(omega = 0, gain = 1, bandwidth = 1, noise = 1)
+end
+
+@testset "Slab and feedback across large scale ratios" begin
+    slab = qm.Condensate.slab_mode
+    mode = slab(height = 1, coupling = 1e-200, density = 1, k = 1e-100, m = 1e200)
+    @test mode.speed ≈ 1e-200 rtol = 2e-14
+    @test mode.omega ≈ 1e-300 rtol = 2e-14
+    k = 2.0^-537
+    edge = slab(height = 1, coupling = 9 * k / 64, density = k, k = -k, profile = :periodic, hbar = 0.75)
+    @test edge.omega == nextfloat(0.0)
+    @test slab(height = 1, coupling = 1, density = 1, k = 1, profile = :sine).planar == 1.5
+    free = (height = 1, coupling = 0, density = 1)
+    @test slab(; free..., k = 1e-100, hbar = 1e-250, m = 1e-200).omega ≈ 5e-251 rtol = 2e-14
+    @test slab(; free..., k = 1e100, hbar = 1e280, m = 1e300).omega ≈ 5e179 rtol = 2e-14
+    @test slab(height = 1, coupling = 1e-200, density = 1e-200, k = 0, m = 1e-200).speed ≈ 1e-100 rtol = 2e-14
+
+    moments = qm.Feedback.filtered_moments
+    r = moments(omega = 1e-100, gain = 1, bandwidth = 1, noise = 2e-200, m = 1e200)
+    @test r.inferred ≈ 1e-200 rtol = 2e-14
+    @test r.potential ≈ 5e-201 rtol = 2e-14
+    r = moments(omega = 1e200, gain = 1e-200, bandwidth = 1, noise = 2e-200, m = 1e200)
+    @test r.vv ≈ 1 rtol = 2e-14
+    @test r.total ≈ 1e200 rtol = 2e-14
+    r = moments(omega = 1e-100, gain = 1e-100, bandwidth = 1e-100, noise = 2e-100, m = 1e200)
+    @test r.kinetic ≈ 1e-200 rtol = 2e-14
+    @test r.total ≈ 1.5e-200 rtol = 2e-14
+end

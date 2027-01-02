@@ -1,7 +1,33 @@
 "An oscillator whose position is watched all the time, and a force that answers. Its states are `(x, p, xx, pp, xp)`: means, variances and covariance."
 module Feedback
 
-import ..QMKit: Model, control, energy, floats, follow, force, invalid, step, stepper, thermal, @nonnegative, @positive
+import ..QMKit: Model, control, energy, floats, follow, force, invalid, scaled_product, step, stepper, thermal, @nonnegative, @positive
+
+"Stationary moments for feedback against the derivative of a noisy, filtered position."
+function filtered_moments(; omega, gain, bandwidth, noise, m = 1)
+    @positive omega gain bandwidth m
+    @nonnegative noise
+    omega, gain, bandwidth, noise, m = floats(omega, gain, bandwidth, noise, m)
+    all(isfinite, (omega, gain, bandwidth, noise, m)) || invalid("filtered_moments needs finite numbers")
+    half, quarter = oftype(m, 0.5), oftype(m, 0.25)
+    xx = scaled_product((gain, noise, half))
+    zz = scaled_product((bandwidth, noise, half))
+    vz = -scaled_product((gain, bandwidth, noise, half))
+    # Normalise both terms of omega² + gain * bandwidth before adding.
+    scale = max(omega, sqrt(gain) * sqrt(bandwidth))
+    spring = (omega / scale)^2
+    extra = scaled_product((gain, bandwidth), (scale, scale))
+    velocity = (gain, noise, scale, scale)
+    vv = scaled_product((velocity..., spring + extra, half))
+    # The mass can restore a scale lost in the rounded covariances.
+    displacement = (m, gain, noise, omega, omega)
+    inferred = scaled_product((displacement..., half))
+    potential = scaled_product((displacement..., quarter))
+    kinetic = scaled_product((velocity..., spring + extra, m, quarter))
+    total = scaled_product((velocity..., 2 * spring + extra, m, quarter))
+    all(isfinite, (xx, zz, vz, vv, inferred, total)) || invalid("filtered_moments result is outside the finite range")
+    return (; xx, xv = zero(xx), xz = zero(xx), vv, vz, zz, potential, kinetic, total, inferred)
+end
 
 const State = NamedTuple{(:x, :p, :xx, :pp, :xp)}
 

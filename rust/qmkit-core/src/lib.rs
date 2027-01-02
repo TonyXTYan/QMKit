@@ -107,6 +107,34 @@ pub(crate) fn whole(now: f64, power: f64) -> f64 {
     now * half * half
 }
 
+/// Short products of finite, non-negative factors. Keep powers of two separate
+/// until after division and the optional square root, even for subnormal inputs.
+pub(crate) fn scaled_product(top: &[f64], bottom: &[f64], root: bool) -> f64 {
+    if top.contains(&0.0) {
+        return 0.0;
+    }
+    let (mut value, mut power): (f64, i32) = (1.0, 0);
+    for (factors, divide) in [(top, false), (bottom, true)] {
+        for &x in factors {
+            let e = ((x.to_bits() >> 52) as i32 - 1023).max(-1022);
+            let f = x / 2.0_f64.powi(e);
+            value = if divide { value / f } else { value * f };
+            power += if divide { -e } else { e };
+        }
+    }
+    if root {
+        if power % 2 != 0 {
+            value *= 2.0;
+            power -= 1;
+        }
+        value = value.sqrt();
+        power /= 2;
+    }
+    // Apply the normal part last so rounding to a subnormal happens just once.
+    let e = power.clamp(-1022, 1023);
+    value * 2.0_f64.powi(power - e) * 2.0_f64.powi(e)
+}
+
 pub(crate) fn positive(pairs: &[(&str, f64)]) -> Result<()> {
     for (name, v) in pairs {
         // `!(v > 0)` also rejects NaN.

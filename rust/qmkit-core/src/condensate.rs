@@ -1,6 +1,6 @@
 //! A trapped Bose gas that condenses, and how it looks after a flight (spec/api.md, `condensate`).
 
-use crate::{bisect, invalid, positive, Result};
+use crate::{bisect, invalid, positive, scaled_product, Result};
 use std::f64::consts::PI;
 
 pub(crate) const ZETA2: f64 = PI * PI / 6.0;
@@ -239,4 +239,84 @@ impl Trap {
         };
         Ok((thermal, core))
     }
+}
+
+/// Prescribed axial profile of the planar mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AxialProfile {
+    Periodic,
+    Sine,
+}
+
+/// The axial overlap, planar coupling, interaction energy, sound speed and angular frequency.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlabMode {
+    pub overlap: f64,
+    pub planar: f64,
+    pub mu: f64,
+    pub speed: f64,
+    pub omega: f64,
+}
+
+/// Project a repulsive contact interaction onto one normalised axial mode.
+/// Density is per area. The hard-wall sine is frozen as the interaction changes.
+pub fn slab_mode(
+    height: f64,
+    coupling: f64,
+    density: f64,
+    k: f64,
+    profile: AxialProfile,
+    m: f64,
+    hbar: f64,
+) -> Result<SlabMode> {
+    positive(&[
+        ("height", height),
+        ("density", density),
+        ("m", m),
+        ("hbar", hbar),
+    ])?;
+    if ![height, coupling, density, k, m, hbar]
+        .iter()
+        .all(|x| x.is_finite())
+        || coupling < 0.0
+    {
+        return invalid("slab_mode needs finite inputs and non-negative coupling");
+    }
+    let shape = match profile {
+        AxialProfile::Periodic => 1.0,
+        AxialProfile::Sine => 1.5,
+    };
+    let overlap = shape / height;
+    let planar = scaled_product(&[coupling, shape], &[height], false);
+    let interaction = [density, coupling, shape];
+    let mu = scaled_product(&interaction, &[height], false);
+    let speed = scaled_product(&interaction, &[height, m], true);
+    let q = k.abs();
+    // Scale the outer wave number so a subnormal frequency rounds only after hypot.
+    let frequency = |outer| {
+        let acoustic = scaled_product(
+            &[density, coupling, shape, outer, outer],
+            &[height, m],
+            true,
+        );
+        let recoil = scaled_product(&[hbar, q, outer], &[2.0, m], false);
+        acoustic.hypot(recoil)
+    };
+    let mut omega = frequency(q);
+    if q > 0.0 && omega < f64::MIN_POSITIVE {
+        omega = frequency(q / f64::EPSILON) * f64::EPSILON;
+    }
+    if ![overlap, planar, mu, speed, omega]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        return invalid("slab_mode result is outside the finite range");
+    }
+    Ok(SlabMode {
+        overlap,
+        planar,
+        mu,
+        speed,
+        omega,
+    })
 }

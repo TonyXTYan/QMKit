@@ -1,10 +1,11 @@
 """A trapped Bose gas that condenses, and how it looks after a flight (spec/api.md, `condensate`)."""
 
 import math
+from sys import float_info
 
 import numpy as np
 
-from ._check import positive
+from ._check import positive, scaled_product
 
 ZETA2 = math.pi**2 / 6
 ZETA3 = 1.2020569031595942
@@ -143,3 +144,37 @@ class Trap:
 
 
 trap = Trap
+
+
+def slab_mode(height, coupling, density, k, profile="periodic", m=1.0, hbar=1.0):
+    """Project the contact interaction onto a uniform or frozen sine profile.
+
+    Density counts atoms per unit area. The frequency is angular and k may have either sign.
+    """
+    if profile not in ("periodic", "sine"):
+        raise ValueError("profile must be periodic or sine")
+    height = float(height)
+    positive(height=height, density=density, m=m, hbar=hbar)
+    if not all(map(math.isfinite, (height, coupling, density, k, m, hbar))) or coupling < 0:
+        raise ValueError("slab_mode needs finite inputs and non-negative coupling")
+    shape = 1.0 if profile == "periodic" else 1.5
+    overlap = shape / height
+    planar = scaled_product((shape, coupling), (height,))
+    interaction = (density, coupling, shape)
+    mu = scaled_product(interaction, (height,))
+    # Take the square root before applying the full scale, even if mu rounded to zero.
+    speed = scaled_product(interaction, (height, m), root=True)
+
+    def frequency(q):
+        # q is the outer wave number in abs(q) * hypot(speed, hbar * k / (2 * m)).
+        sound = scaled_product((*interaction, q, q), (height, m), root=True)
+        recoil = scaled_product((hbar, k, q), (2, m))
+        return math.hypot(sound, recoil)
+
+    omega = frequency(k)
+    # The two terms can each round to zero even when their norm is representable.
+    if k and omega < float_info.min:
+        omega = frequency(float(k) / float_info.epsilon) * float_info.epsilon
+    if not all(map(math.isfinite, (overlap, planar, mu, speed, omega))):
+        raise ValueError("slab_mode result is outside the finite range")
+    return dict(overlap=overlap, planar=planar, mu=mu, speed=speed, omega=omega)
