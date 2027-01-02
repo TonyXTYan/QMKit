@@ -311,6 +311,93 @@ test("every preset runs, tells what it shows, and draws in both layouts and both
   }
 });
 
+/** A picture of a run, as SVG, and what it has kept for a hand. */
+function drawn(params, { t = 2, w = 980, h = 680 } = {}) {
+  const run = new Run(demo, { ...TEN, count: 40, left: 20, sending: "train", ...params }, { seed: 2 });
+  run.seek(t);
+  const [c, keep] = [new Recorder("m-"), {}];
+  demo.pictures.stage.still(c, { frame: run.frame, params: run.params, t: run.t, w, h, theme: themes.light, keep, still: true, room: 0, head: 0, ratio: 1, angle: demo.pictures.stage.home() });
+  return { run, keep, svg: c.svg(w, h, { title: "", paper: "#fff" }) };
+}
+const { hand } = demo.pictures.stage;
+/** Drags from one point to another as a page does, drawing anew after each step, and gives the settings at the end, or null where there was nothing to take hold of. */
+function dragged(params, from, steps, more) {
+  let p = settle(demo, { ...TEN, count: 40, left: 20, sending: "train", ...params });
+  const keep = drawn(p, more).keep;
+  const view = { get params() { return p; }, set: (v) => { p = settle(demo, v, p); } };
+  if (hand.down({ x: from[0], y: from[1] }, { keep }, view) === false) return null;
+  for (const [x, y] of steps) {
+    hand.move({ x, y }, { keep }, view);
+    keep.graph = drawn(p, more).keep.graph;
+  }
+  hand.up({ x: 0, y: 0 }, { keep }, view);
+  return { p, graph: keep.graph };
+}
+
+test("a drag on the map of readings takes what is under the pointer along, and each shadow moves its own axis only", () => {
+  for (const [params, more] of [[{}, {}], [{}, { w: 390, h: 590 }], [{ axes: "fixed", jLow: -5, jHigh: 9 }, {}], [{ count: 7 }, {}], [{ runMode: "continuous", pulses: 200 }, { t: 0.5 }]]) {
+    const { graph } = drawn(params, more).keep;
+    const [x, y, w, h] = graph.parts[0].at;
+    const mid = [x + w / 2, y + h / 2];
+    const { p, graph: after } = dragged(params, mid, [[mid[0] + 9, mid[1] - 4], [mid[0] + 20, mid[1] - 15]], more);
+    near(p.moveJ, -20 * graph.scale.x, 0.006, "along the spin");
+    near(p.moveY, -15 * graph.scale.y, 0.006, "along the readings");
+    near(after.by.x, p.moveJ, 1e-12);
+    near(after.scale.x, graph.scale.x, 1e-9, "nothing is stretched");
+    for (const part of graph.parts.slice(1)) {
+      const [a, b] = [part.at[0] + 8, part.at[1] + 8];
+      const { p: one } = dragged(params, [a, b], [[a + 12, b + 12]], more);
+      assert.deepEqual([one.moveJ !== 0, one.moveY !== 0], [Boolean(part.x), Boolean(part.y)]);
+    }
+  }
+});
+
+test("the map can't be dragged out of sight, photons move in whole steps, and a press alone or one on a ball moves nothing", () => {
+  const { graph } = drawn({}).keep;
+  const [x, y] = [graph.parts[0].at[0] + 30, graph.parts[0].at[1] + 30];
+  const { p, graph: after } = dragged({}, [x, y], [[x + 9000, y - 9000]]);
+  const { frame } = drawn(p).run;
+  near((frame.window.low + frame.window.high) / 2 + after.by.x, -20, 0.006, "its middle stays among the atoms");
+  near((frame.window.from + frame.window.to) / 2 + after.by.y, frame.outcomes[0], 0.006, "and among the readings");
+  assert.deepEqual(drawn({ moveJ: -400, moveY: -400 }).keep.graph.by, { x: after.ends.x[0], y: after.ends.y[0] }, "nor by a slider");
+  const counted = dragged({ detector: "count" }, [x, y], [[x, y + 31]]);
+  assert.ok(counted.p.moveY > 0 && Number.isInteger(counted.graph.by.y));
+  for (const moveY of [-90, 90]) assert.ok(Number.isInteger(drawn({ detector: "count", moveY }).keep.graph.by.y));
+  const still = dragged({}, [x, y], [[x + 2, y + 1]]);
+  assert.deepEqual([still.p.moveJ, still.p.moveY], [0, 0]);
+  assert.equal(dragged({}, [200, 200], [[260, 200]]), null, "the balls turn there");
+});
+
+test("the map's columns stand over their own m, wherever the map has been moved", () => {
+  // Moved by whole atoms, the columns that are still in sight are the same pixels at another place; by a part of one, they are cut by the frame.
+  const map = (params) => {
+    const { svg, keep } = drawn(params);
+    const [x, y, w, h] = keep.graph.parts[0].at;
+    const at = [...svg.matchAll(/<image\b[^>]*>/g)].map(([tag]) => Object.fromEntries([...tag.matchAll(/\b(x|y|width|height)="([^"]*)"/g)].map(([, name, v]) => [name, Number(v)])));
+    return { graph: keep.graph, main: [x, y, w, h], image: at.find((one) => Math.abs(one.y - y) < 0.1 && Math.abs(one.height - h) < 0.1 && one.x <= x + 0.1 && one.x + one.width >= x + w - 0.1) };
+  };
+  for (const count of [40, 7]) {
+    const home = drawn({ count }).run.frame.window;
+    for (const moveJ of [0, 1, 0.3, -2.7]) {
+      const { image, main, graph } = map({ count, moveJ });
+      const low = home.low + graph.by.x; // the value of Jz at the left edge of the frame
+      const first = low - (main[0] - image.x) * graph.scale.x; // and at the left edge of the first column, which is half an atom below some m
+      near((((first + 0.5 + count / 2) % 1) + 1.5) % 1, 0.5, 0.01, `${count} atoms, moved by ${moveJ}`);
+      near(((image.width * graph.scale.x) % 1 + 0.5) % 1, 0.5, 0.01, "whole columns");
+    }
+  }
+});
+
+test("moving the map leaves the run, the readings and every other chart as they are, and the button puts it back", () => {
+  const [a, b] = [drawn({}), drawn({ moveJ: 6, moveY: 1.5 })];
+  assert.deepEqual(demo.readings(a.run.frame, a.run.params), demo.readings(b.run.frame, b.run.params));
+  const back = demo.buttons.find(({ label }) => label === "Centre the map");
+  assert.ok(!back.when(a.run.params) && back.when(b.run.params));
+  const home = { ...b.run.params, ...back.set(b.run.params) };
+  assert.deepEqual(settle(demo, home), a.run.params);
+  for (const preset of Object.values(demo.presets)) assert.deepEqual([preset.moveJ, preset.moveY], [0, 0], "a preset starts with the map where it was");
+});
+
 test("light that is lost wears the coherences by all it should, however hard each pulse pushes", () => {
   // Waves that are pushed far apart turn fast against each other. Read across the push the light tells nothing, and with Gaussian light the limit is exact.
   for (const more of [{ count: 20, preparation: "noon", rate: 15.4 }, { count: 12, rate: 20 }, { count: 12, rate: 20, probe: "squeezed", squeeze: 1.2 }]) {

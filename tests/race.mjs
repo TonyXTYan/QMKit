@@ -1,4 +1,6 @@
-// A lab opens in a frame while the site's worker changes: does it load? The harness page does everything itself and tells the server, so it needs no devtools.
+// Real pages of the built sites, each in a window of its own, while the site's worker changes: does every lab open, and does the button of the front page work?
+//     SITES=OLD,NEW FROM=0|1 TO=0|1 MODE=lab|claim|button node tests/race.mjs     FROM is the site before the change, TO the one that comes
+// The harness page is outside the site's folder, so it is no page of the site to the worker. It tells the server all, so Chromium needs no devtools here.
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, mkdtempSync } from "node:fs";
@@ -6,87 +8,123 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-const [site] = process.argv.slice(2), E = process.env, AT = "/QMKit/", N = +(E.RUNS ?? 40), J = +(E.FILES ?? 30), MAX = +(E.LATE ?? 400);
+const E = process.env, AT = "/QMKit/", N = +(E.RUNS ?? 40), FILES = +(E.FILES ?? 40), PAGE = +(E.PAGE ?? 150), LATE = +(E.LATE ?? 60), MODE = E.MODE ?? "lab", sites = E.SITES.split(",");
 const playwright = createRequire(join(resolve(E.PLAYWRIGHT_AT), "x.js"))("playwright");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".mp4": "video/mp4", ".woff2": "font/woff2" };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-let gen = 0, late = 0, log = [], t0 = 0, finish;
+let gen = 0, late = 0, finish;
 const over = new Promise((done) => (finish = done)), runs = [];
 const page = `<!doctype html><title>race</title><script type="module">
+const AT = "${AT}", MODE = "${MODE}", TWO = ${!!E.TWO}, GIVE_UP = 45000;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms)), say = (it) => fetch("/say", { method: "POST", body: JSON.stringify(it) }).then((r) => r.text());
-const N = ${N}, CHANGE = ${E.CHANGE !== "0"};
-for (let i = 1; i <= N; i++) {
+const until = async (is, ms) => { for (const t = Date.now(); Date.now() - t < ms; await wait(20)) { let it; try { it = await is(); } catch {} if (it) return it; } return null; };
+const loaded = new Map();
+new BroadcastChannel("race").onmessage = ({ data }) => loaded.set(data.at, data.when);
+const show = (path) => { const it = { t: Date.now(), at: AT + path, w: open(AT + path, "_blank", "width=1200,height=800") }; it.took = async () => { const when = await until(() => loaded.get(it.at), GIVE_UP); return when && when - it.t; }; return it; };
+const closed = async (it) => { it.w.close(); await until(() => it.w.closed, 2000); };
+const clear = async () => {
   for (const it of await navigator.serviceWorker.getRegistrations()) await it.unregister();
+  await until(async () => !(await navigator.serviceWorker.getRegistrations()).length, 5000);
   for (const it of await caches.keys()) await caches.delete(it);
+};
+const register = () => navigator.serviceWorker.register(AT + "sw.js", { scope: AT, updateViaCache: "none" });
+const states = (reg) => [reg.installing, reg.waiting, reg.active].map((it) => it?.state ?? "none").join(", ");
+async function lab(i) {
   await say({ gen: 2 * i, late: 0 });
-  const reg = await navigator.serviceWorker.register("${AT}sw.js", { scope: "${AT}", updateViaCache: "none" });
-  const first = reg.installing ?? reg.waiting ?? reg.active;
-  while (first.state !== "activated") await wait(10);
-  if (${E.KEEP === "1"}) await new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => data.pages && done(); first.postMessage({ keep: [location.origin + "${AT}lab/bloch/"], marks: [] }, [c.port2]); setTimeout(done, 15000); });
-  const late = Math.round(Math.random() * ${MAX});
-  if (CHANGE) await say({ gen: 2 * i + 1, late });
-  const frame = document.createElement("iframe");
-  frame.style = "width:1200px;height:800px";
-  const t = performance.now();
-  let took = null, changed = null;
-  first.addEventListener("statechange", () => { if (first.state === "redundant") changed ??= Math.round(performance.now() - t); });
-  const loaded = new Promise((done) => frame.addEventListener("load", () => { took = Math.round(performance.now() - t); done(); }));
-  frame.src = "${AT}lab/bloch/?n=" + i;
-  document.body.append(frame);
-  if (CHANGE) reg.update().catch(() => {});
-  await Promise.race([loaded, wait(12000)]);
-  let seen = "";
-  try { const d = frame.contentDocument, its = frame.contentWindow.performance.getEntriesByType("resource"); seen = { state: d.readyState, canvas: !!d.querySelector(".demo canvas"), came: its.length, by: frame.contentWindow.navigator.serviceWorker.controller?.state }; } catch (e) { seen = String(e); }
-  if (${!!E.GENTLE} && took !== null) { // what offline.js would do once the page is there
-    await wait(300);
-    const next = reg.installing ?? reg.waiting;
-    for (let n = 0; next && next.state === "installing" && n < 500; n++) await wait(10);
-    next?.postMessage({ take: 1 });
-    for (let n = 0; next && next.state !== "activated" && n < 500; n++) await wait(10);
-    seen.next = next?.state;
-  }
-  let later = null;
-  if (took === null) { await wait(${+(E.LONGER ?? 0)}); later = took; }
-  await say({ run: i, late, took, changed, seen, later, log: took === null });
-  frame.remove();
+  const reg = await register(), first = reg.installing ?? reg.waiting ?? reg.active;
+  await until(() => first.state === "activated", 20000);
+  await new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => data.pages && done(); first.postMessage({ keep: [location.origin + AT + "lab/bloch/"], marks: [] }, [c.port2]); setTimeout(done, 15000); });
+  const other = TWO ? show("lab/bloch/?first=" + i) : null;
+  if (other) await other.took();
+  const late = Math.round(Math.random() * ${LATE});
+  await say({ gen: 2 * i + 1, late });
+  const it = show("lab/bloch/?n=" + i);
+  let gone = null;
+  first.addEventListener("statechange", () => { if (first.state === "redundant") gone ??= Date.now(); });
+  reg.update().catch(() => {});
+  const took = await it.took(), under = gone !== null && (took === null || gone < it.t + took);
+  await until(() => !reg.installing, 10000);
+  await wait(Math.random() * 300);
+  const open = { workers: states(reg), same: first.state === "activated" };
+  if (other) { await closed(other); await wait(500); open.oneLeft = first.state === "activated"; }
+  await closed(it);
+  if (Math.random() < 0.7) await wait(Math.random() * 120);
+  const back = show("lab/bloch/?back=" + i), again = await back.took();
+  await wait(200);
+  const atBack = first.state;
+  await closed(back);
+  const t = Date.now(), swapped = await until(() => first.state === "redundant" && reg.active?.state === "activated" && !reg.waiting, 15000);
+  return { took, under, open, again, atBack, swapped: swapped ? Date.now() - t : null };
 }
+async function claim(i) { // the first visit of all: the site's first worker comes while another tab is loading
+  await say({ gen: 2 * i + 1, late: 0 });
+  const it = show("lab/bloch/?n=" + i);
+  const at = Math.round(Math.random() * 400);
+  await wait(at);
+  const reg = await register();
+  const took = await it.took();
+  await until(() => reg.active?.state === "activated", 10000);
+  await closed(it);
+  return { took, at };
+}
+async function button(i) {
+  await say({ gen: 2 * i, late: 0 });
+  const it = show("?n=" + i), d = () => it.w.document, press = () => d().querySelector(".kits .keep"), words = () => d().querySelector(".kits .kept").textContent;
+  await it.took();
+  const ready = await until(() => !press().hidden && words(), 30000);
+  const reg = await navigator.serviceWorker.getRegistration(AT), first = reg.active;
+  await say({ gen: 2 * i + 1, late: 0 });
+  await reg.update();
+  await until(() => !reg.installing && (reg.waiting?.state === "installed" || reg.active !== first), 20000);
+  await wait(1500);
+  const workers = states(reg), same = reg.active === first, before = words();
+  press().click();
+  const t = Date.now(), done = await until(() => !press().disabled && words() !== before, 90000);
+  const its = { took: done ? Date.now() - t : null, under: !same, workers, grey: press().disabled, words: words(), ready: !!ready };
+  await closed(it);
+  return its;
+}
+for (let i = 1; i <= ${N}; i++) { await clear(); let it; try { it = await { lab, claim, button }[MODE](i); } catch (e) { it = { error: String(e.stack) }; } await say({ run: i, ...it }); }
 await say({ over: 1 });
 </script><body>`;
+const TELL = '<script>addEventListener("load", () => new BroadcastChannel("race").postMessage({ at: location.pathname + location.search, when: Date.now() }));</script>';
 const server = createServer(async (ask, answer) => {
-  const url = new URL(ask.url, "http://x"), path = decodeURIComponent(url.pathname);
+  const path = decodeURIComponent(new URL(ask.url, "http://x").pathname);
   if (path === "/race.html") return answer.writeHead(200, { "content-type": "text/html" }).end(page);
   if (path === "/say") {
     let text = ""; for await (const it of ask) text += it;
     const it = JSON.parse(text); answer.end("ok");
-    if (it.gen) { gen = it.gen; late = it.late; log = []; t0 = Date.now(); return; }
+    if (it.gen) { gen = it.gen; late = it.late; return; }
     if (it.over) return finish();
     runs.push(it);
-    console.log(`  ${it.took === null ? "HANGS" : "loads"} run ${it.run}: new worker's file ${it.late} ms late, old one gone at ${it.changed}, loaded at ${it.took}, ${JSON.stringify(it.seen)}${it.took === null ? ` later ${it.later}` : ""}`);
-    if (it.took > 3000) console.log("      SLOW");
-    if (it.log) { const files = log.filter((l) => !/fetch event/.test(l)); console.log(`      asked of the server: ${files.length}: ${files.slice(0, 8).join(" | ")}`); const ev = log.filter((l) => /fetch event/.test(l)); if (ev.length) console.log(`      events: ${ev.length}: ${ev.slice(0, 12).join(" | ")}`); }
+    console.log(`  ${JSON.stringify(it)}`);
     return;
   }
-  if (path.startsWith("/seen/")) { log.push(`${Date.now() - t0} fetch event ${path.slice(6)}`); return answer.end("ok"); }
-  log.push(`${Date.now() - t0} ${path.replace(AT, "")}`);
+  const site = sites[+(gen % 2 ? E.TO : E.FROM)];
   let file = path.startsWith(AT) && !path.includes("..") ? join(site, path.slice(AT.length)) : "";
   if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!file || !existsSync(file)) return answer.writeHead(404).end();
   let all = readFileSync(file);
-  if (path === `${AT}sw.js`) { await wait(late); all = all.toString(); if (E.GENTLE) { const was = 'self.addEventListener("install", () => self.skipWaiting());'; if (!all.includes(was)) throw new Error("no skipWaiting"); all = all.replace(was, 'self.addEventListener("message", ({ data }) => { if (data?.take) self.skipWaiting(); });'); } all = `${all}\n// ${gen}\n${E.EVENTS ? `self.addEventListener("fetch", (e) => { fetch("/seen/${gen}/" + e.request.url.split("/").pop().split("?")[0]); });` : ""}`; }
-  else if (/\.(js|css)$/.test(file)) await wait(J);
-  else if (gen % 2 && path === `${AT}lab/bloch/`) await wait(+(E.PAGE ?? 0));
-  if (/\.(html|js|css|json)$/.test(file) && path !== `${AT}sw.js`) { // every iteration and every build has marks of its own
+  if (path === `${AT}sw.js`) { all = `${all}\n// ${gen}\n`; await wait(late); }
+  else if (/\.(js|css)$/.test(file)) await wait(FILES);
+  else if (gen % 2 && path === `${AT}lab/bloch/`) await wait(PAGE);
+  if (/\.(html|js|css|json)$/.test(file) && path !== `${AT}sw.js`) { // every build has marks of its own
     const turn = (m) => createHash("md5").update(m + gen).digest("hex").slice(0, 10);
     all = all.toString().replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, m) => v + turn(m));
     if (path.endsWith("files.json")) { const { marks, files } = JSON.parse(all); all = JSON.stringify({ marks: marks.map(turn), files: Object.fromEntries(Object.entries(files).map(([name, it]) => { const [sum, ...inner] = it.split(" "); return [name, [sum, ...inner.map(turn)].join(" ")]; })) }); }
+    if (file.endsWith(".html")) all = all.replace(/<head>|<meta charset[^>]*>/i, (it) => it + TELL);
   }
-  answer.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "max-age=0" }).end(all);
+  const head = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "max-age=0", "accept-ranges": "bytes" };
+  const part = /^bytes=(\d+)-(\d*)$/.exec(ask.headers.range ?? "");
+  if (!part) return answer.writeHead(200, head).end(all);
+  const [a, b] = [+part[1], part[2] ? Math.min(+part[2], all.length - 1) : all.length - 1];
+  answer.writeHead(206, { ...head, "content-range": `bytes ${a}-${b}/${all.length}`, "content-length": b - a + 1 }).end(all.subarray(a, b + 1));
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const at = `http://127.0.0.1:${server.address().port}/race.html`;
 let stop;
 if (E.ENGINE === "bare") {
-  const it = spawn(playwright.chromium.executablePath(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", `--user-data-dir=${mkdtempSync(join(tmpdir(), "bare-"))}`, at], { stdio: "ignore" });
+  const it = spawn(playwright.chromium.executablePath(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--disable-popup-blocking", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", `--user-data-dir=${mkdtempSync(join(tmpdir(), "bare-"))}`, at], { stdio: "ignore" });
   stop = () => it.kill();
 } else {
   const browser = await playwright[E.ENGINE].launch(), page = await browser.newPage();
@@ -94,12 +132,10 @@ if (E.ENGINE === "bare") {
   await page.goto(at);
   stop = () => browser.close();
 }
-await Promise.race([over, wait(14 * 60e3)]);
+await Promise.race([over, wait(28 * 60e3)]);
 await stop();
 server.close();
-const times = runs.map((it) => it.took ?? 12000).sort((a, b) => a - b);
-console.log(`  load times: median ${times[times.length >> 1]}, longest five ${times.slice(-5).join(", ")} ms`);
-const mid = runs.filter((it) => it.changed !== null);
-if (E.GENTLE) console.log(`  took over after the page had loaded: ${runs.filter((it) => it.seen.next === "activated").length}`);
-console.log(`RESULT ${E.TRIAL}: over 3 s ${runs.filter((it) => (it.took ?? 12000) > 3000).length}, ${runs.filter((it) => it.took === null).length} of ${runs.length} hang, the worker changed in time in ${mid.length}`);
+const slow = (key) => runs.filter((it) => it[key] === null || it[key] > 3000).length, of = (is) => runs.filter((it) => { try { return is(it); } catch { return false; } }).length, mid = (key) => runs.map((it) => it[key] ?? 45000).sort((a, b) => a - b)[runs.length >> 1];
+console.log(`RESULT ${E.TRIAL}: ${runs.length} runs, ${of((it) => it.error)} with an error. Worker changed under the page: ${of((it) => it.under)}. ${MODE === "button" ? "Button that never came back" : "Blank for over 3 s"}: ${MODE === "button" ? of((it) => it.took === null) : slow("took")} (never within 45 s: ${of((it) => it.took === null)}), median ${mid("took")} ms.`
+  + (MODE === "lab" ? ` Closed and opened again: blank ${slow("again")}, median ${mid("again")} ms. Old one still at work while open: ${of((it) => it.open.same)}${E.TWO ? `, with one of two tabs closed: ${of((it) => it.open.oneLeft)}` : ""}. New one at work when opened again: ${of((it) => it.atBack === "redundant")}, in the end: ${of((it) => it.swapped !== null)}.` : ""));
 process.exit(0);

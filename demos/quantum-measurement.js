@@ -6,7 +6,7 @@ import { signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { axisOf, nondemolition, strongest } from "./parts/meter.js";
 import { Current, Pulses, fitting, optimised, tuned, unpicked } from "./parts/meter-run.js";
-import { draw } from "./parts/meter-view.js";
+import { drag, draw } from "./parts/meter-view.js";
 import { guide } from "./parts/meter-guide.js";
 
 const pulsed = (p) => p.runMode === "pulses";
@@ -22,7 +22,7 @@ const spinOf = (p) => (axisOf({ coupling: pulsed(p) ? p.coupling : p.interaction
 const PLAIN = {
   runMode: "pulses", count: 100, preparation: "spin", tilt: 90, azimuth: 0, relative: 0, left: 50, probe: "coherent", amplitude: 3, photons: 1, sign: "even", squeeze: 0.7,
   coupling: "phase", interaction: "phase", shift: "cancel", phase: 0.05, detector: "quadrature", angle: 90, sending: "single", train: 40, tune: "hand", rate: 2, pulses: 2000, efficiency: 1,
-  mixed: 100, applies: "replay", flight: "shown", motion: "off", tunnel: 0.3, repulsion: 0, course: "held", tunnelEnd: 0.3, repulsionEnd: 0, panel: "course", axes: "auto", atomsAs: "ball", gap: "hidden",
+  mixed: 100, applies: "replay", flight: "shown", motion: "off", tunnel: 0.3, repulsion: 0, course: "held", tunnelEnd: 0.3, repulsionEnd: 0, panel: "course", axes: "auto", moveJ: 0, moveY: 0, atomsAs: "ball", gap: "hidden",
 };
 const moving = (p) => p.motion === "on";
 const ramped = (p) => moving(p) && p.course === "ramp";
@@ -91,6 +91,8 @@ export default define({
     gap: choice("Error of the estimate, $\\Delta(J - J_\\mathrm{est})$", [["hidden", "Hidden"], ["shown", "Shown"]], PLAIN.gap, { group: "plots", look: true, when: (p) => pulsed(p) && p.panel === "widths" }),
     atomsAs: choice("Show the atoms by", [["ball", "Wigner function"], ["dicke", "Dicke states"]], PLAIN.atomsAs, { group: "plots", look: true }),
     axes: choice("Axis limits", [["auto", "Follow the data"], ["fixed", "Fixed"]], PLAIN.axes, { group: "plots", look: true }),
+    moveJ: range("Map of readings, moved along the spin by", [-100, 100, 0.5], PLAIN.moveJ, { group: "plots", look: true, exact: true, limits: (p) => [-p.count, p.count], text: (v) => signed(v, 1) }),
+    moveY: range("and along the readings by", [-100, 100, 0.5], PLAIN.moveY, { group: "plots", look: true, exact: true, text: (v) => signed(v, 1) }),
     jLow: range("Spin from", [-50, 50, 0.5], -20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
     jHigh: range("Spin to", [-50, 50, 0.5], 20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
     yReach: range("Readings, and the plane of the light, up to", [1, 40, 0.5], 6, { group: "plots", look: true, when: fixed, exact: true, text: (v) => `±${v}` }),
@@ -129,11 +131,12 @@ export default define({
   buttons: [
     { label: "Send a pulse", act: "send", main: true, play: true, when: (p) => pulsed(p) && p.sending === "single" },
     { label: "Optimise", press: optimise, key: "o", when: pulsed, why: unpicked },
+    { label: "Centre the map", set: () => ({ moveJ: 0, moveY: 0 }), when: (p) => Boolean(p.moveJ || p.moveY) },
   ],
   pictures: {
     stage: canvas(draw, {
-      home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
-      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys.",
+      home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4, hand: { ...drag, cursor: "grab" }, hint: "Drag a ball to turn it, or the map of readings to move it.",
+      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys. Drag the map of readings to move its axes, or set that under Plots.",
     }),
   },
   tools: (view, box) => {
@@ -145,7 +148,7 @@ export default define({
     : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
   words: [
     STORY,
-    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average. In the charts, colours only tell curves apart: blue for the state, orange for readings and what is made of them, green for purity, errors and Kalman's filter.",
+    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all, or the map of readings to move its axes. The dot inside is where the spin points on average. In the charts, colours only tell curves apart: blue for the state, orange for readings and what is made of them, green for purity, errors and Kalman's filter.",
   ],
   tell,
   notes: [

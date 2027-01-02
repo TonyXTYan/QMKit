@@ -27003,6 +27003,7 @@ const { lightOf, strongest } = m_demos_parts_meter_js;
 const { Telling, ceiling } = m_demos_parts_telling_js;
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { disc, pixels, polyline } = m_demos_kit_draw_js;
+const { gentle } = m_demos_kit_gentle_js;
 const { Globe } = m_demos_kit_globe_js;
 
 const { PI, abs, max, min, round, sqrt } = Math;
@@ -27221,6 +27222,57 @@ function limits(f, p) {
   const own = { low: low - 0.5, high: high + 0.5, from: counts ? -0.5 : -p.yReach, to: counts ? round(p.yReach) + 0.5 : p.yReach, near: [low, high] };
   return { ...f, window: own, course: [low, high], fixed: { y: p.yReach, current: p.currentReach, chance: p.chanceTop } };
 }
+/**
+ * The window of the map of readings once a hand has moved it: the limits, how far they have moved, and how far they can. The middle stays where there can be atoms and readings,
+ * so that it is never lost. Photons are counted in whole steps.
+ */
+function moved({ chances: [law], outcomes, mode, used }, { low, high, from, to }, { moveJ, moveY }) {
+  const j = (law.length - 1) / 2;
+  const [x, y] = [(low + high) / 2, (from + to) / 2];
+  const ends = { x: [-j - x, j - x], y: [outcomes[0] - y, outcomes.at(-1) - y] };
+  const within = (v, [a, b]) => min(max(v, min(a, 0)), max(b, 0));
+  const whole = mode === "pulses" && used.detector === "count";
+  if (whole) ends.y = ends.y.map(Math.trunc);
+  const by = { x: within(moveJ, ends.x), y: within(whole ? round(moveY) : moveY, ends.y) };
+  return { low: low + by.x, high: high + by.x, from: from + by.y, to: to + by.y, by, ends, off: Boolean(by.x || by.y) };
+}
+/** The whole columns, one for each m, that a stretch of the axis lies in. */
+function columnsOf(low, high, j) {
+  const off = j + 0.5;
+  return [Math.floor(low - off + 1e-9) + off, Math.ceil(high - off - 1e-9) + off];
+}
+/** What a hand can take hold of to move the map: the parts of the picture, which way each goes, and how much of an axis one point is. */
+const held = (keep, { by, ends }, [x, y], parts) => (keep.graph = { by, ends, scale: { x, y }, parts });
+const partAt = (graph, x, y) => graph?.parts.find(({ at: [a, b, w, h] }) => x >= a && x <= a + w && y >= b && y <= b + h);
+const PRESS = 3; // points that a mouse may wander before it moves anything
+/** A drag on the map of readings, or on one of its shadows, moves what it shows. Anywhere else the drag turns the balls. */
+const drag = gentle({
+  down({ x, y }, { keep }) {
+    const part = partAt(keep.graph, x, y);
+    if (!part) return false;
+    keep.drag = { ...keep.graph, part, from: [x, y], going: false };
+    return true;
+  },
+  move({ x, y }, { keep }, view) {
+    const { drag: it } = keep;
+    if (!it) return false;
+    const [dx, dy] = [x - it.from[0], y - it.from[1]];
+    it.going ||= Math.hypot(dx, dy) > PRESS;
+    if (!it.going) return true;
+    const to = (k, by) => round(100 * min(max(it.by[k] + by * it.scale[k], min(it.ends[k][0], 0)), max(it.ends[k][1], 0))) / 100;
+    view.set({ ...(it.part.x && { moveJ: to("x", -dx) }), ...(it.part.y && { moveY: to("y", dy) }) });
+    return true;
+  },
+  up(_, { keep }) {
+    keep.drag = null;
+    return true;
+  },
+  cancel(_, { keep }) {
+    keep.drag = null;
+    return true;
+  },
+}, { takes: ({ x, y }, { keep }) => Boolean(partAt(keep.graph, x, y)) });
+
 /** Draws in a box only. */
 function inside(c, [x, y, w, h], draw) {
   c.save();
@@ -27235,6 +27287,7 @@ function inside(c, [x, y, w, h], draw) {
 function draw(c, state) {
   const { w, h, room = 0, head = 0, params } = state;
   const f = limits(state.frame, params);
+  state.keep.graph = null;
   const top = head ? head + 6 : 8;
   const area = [0, top, w, h - top - (room ? room + 6 : 6)];
   const broad = w > 1.12 * area[3];
@@ -27447,32 +27500,38 @@ function joint(c, state, [x, y, w, h]) {
   const small = w < 260;
   const [l, r, t, b] = small ? [3.1 * size, 2.6 * size, (keep.half ? 6 : 3.1) * size, 2.7 * size] : [3.6 * size, 5.4 * size, h * 0.25 + size, 2.8 * size];
   const main = [x + l, y + t, w - l - r, h - t - b];
-  const { low, high, from, to } = f.window;
+  const at_ = moved(f, f.window, p);
+  const { low, high, from, to, off } = at_;
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
   const Y = (q) => main[1] + main[3] * (1 - (q - from) / (to - from));
+  const only = off ? (draw) => inside(c, main, draw) : (draw) => draw();
   const long = f.outcomes.length;
   const j = p.count / 2;
   // the map: a column for each m
-  const cols = round(high - low);
+  const [first, end] = off ? columnsOf(low, high, j) : [low, high];
+  const cols = round(end - first);
   const points = value === "n" ? round(to - from) : min(180, round((to - from) / f.step));
   const grain = [cols < 45 ? 10 : 1, value === "n" ? 10 : 1];
   const fat = cols > 40 && f.chances[0].reduce((n, v) => n + (v > 1e-3), 0) < 6 ? Math.ceil(cols / 60) : 0; // a split or two among a hundred would be a hairline
   const own = keep.joint?.both === f.both ? keep.joint : (keep.joint = { both: f.both, pixels: {} });
-  pixels(c, { width: cols * grain[0], height: points * grain[1], at: main, keep: own.pixels, key: `${theme.name} ${low} ${high} ${from} ${to}`, fill: (out) => {
-    const at = Array.from({ length: points }, (_, i) => {
-      const q = to - ((i + 0.5) * (to - from)) / points;
+  only(() => pixels(c, { width: cols * grain[0], height: points * grain[1], at: off ? [X(first), main[1], X(end) - X(first), main[3]] : main, keep: own.pixels, key: `${theme.name} ${first} ${end} ${from} ${to}`, fill: (out) => {
+    const rows = (upper) => Array.from({ length: points }, (_, i) => {
+      const q = upper - ((i + 0.5) * (to - from)) / points;
       return round((q - f.outcomes[0]) / f.step);
     });
+    const at = rows(to);
     const value_ = (m, i) => (m < 0 || m > p.count || i < 0 || i >= long ? 0 : f.both[m * long + i]);
+    // The brightest is that of the map before it was moved, so that nothing changes its colour on the way
+    const [home, all] = [f.window, off ? rows(f.window.to) : at];
     let top = 0;
-    for (let k = 0; k < cols; k++) for (const i of at) top = max(top, value_(round(j - (low + 0.5 + k)), i));
+    for (let k = 0; k < round(home.high - home.low); k++) for (const i of all) top = max(top, value_(round(j - (home.low + 0.5 + k)), i));
     const near = (k, i) => {
       let v = 0;
-      for (let d = -fat; d <= fat; d++) v = max(v, value_(round(j - (low + 0.5 + k + d)), at[i]));
+      for (let d = -fat; d <= fat; d++) v = max(v, value_(round(j - (first + 0.5 + k + d)), at[i]));
       return v;
     };
     columns(out, theme, cols, points, grain, (k, i) => min((near(k, i) / (top || 1)) ** 0.7, 1));
-  } });
+  } }));
   zero(c, theme, main, { bottom: [low, high], left: [from, to] });
   const q = f.last?.reading;
   if (f.line) inside(c, main, () => {
@@ -27506,17 +27565,19 @@ function joint(c, state, [x, y, w, h]) {
     const few = fat && law_.reduce((n, v) => n + (v > 1e-3), 0) < 6;
     for (let m = 0; m <= p.count; m++) {
       const v = j - m;
-      if (v < low || v > high || law_[m] < 1e-4 * most) continue;
+      if (v < first || v > end || law_[m] < 1e-4 * most) continue;
       const high_ = over[3] * min((0.94 * law_[m]) / most, 1);
       paint(X(v) - bar * (0.4 + (few ? fat : 0)), over[1] + over[3] - high_, bar * (0.8 + (few ? 2 * fat : 0)), high_);
     }
   };
-  c.fillStyle = theme.rule;
-  bars(was, (a, b_, u, v) => c.fillRect(a, b_, u, v));
-  if (is) {
-    c.fillStyle = blue;
-    bars(is, (a, b_, u, v) => c.fillRect(a + u * 0.12, b_, u * 0.76, v));
-  }
+  (off ? (draw) => inside(c, over, draw) : (draw) => draw())(() => {
+    c.fillStyle = theme.rule;
+    bars(was, (a, b_, u, v) => c.fillRect(a, b_, u, v));
+    if (is) {
+      c.fillStyle = blue;
+      bars(is, (a, b_, u, v) => c.fillRect(a + u * 0.12, b_, u * 0.76, v));
+    }
+  });
   if (f.line) { // each reading, by way of the straight line
     const points_ = [];
     for (let i = 0; i < long; i++) {
@@ -27531,6 +27592,7 @@ function joint(c, state, [x, y, w, h]) {
     }
   }
   polyline(c, [[over[0], over[1] + over[3]], [over[0] + over[2], over[1] + over[3]]], theme.rule, 1);
+  held(keep, at_, [(high - low) / main[2], (to - from) / main[3]], [{ at: main, x: true, y: true }, { at: over, x: true }, { at: beside, y: true }]);
   const law2 = f.axis === "x" ? "P(Jx)" : "P(Jz)";
   if (small) math(c, law2, x + w / 2, y + 0.9 * size, size, theme.ink, 0.5);
   else {
@@ -27783,36 +27845,43 @@ function response(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
   const { reading } = inks(theme);
   const small = w < 230;
   const main = [x + (small ? 2.6 : 3.5) * size, y + 1.6 * size, w - (small ? 3.3 : 4.4) * size, h - 4.3 * size];
-  const { low, high } = f.window;
+  const home = f.window;
   const { value } = names({ detector: "quadrature", angle: p.angle });
   const J = f.axis === "x" ? "Jx" : "Jz";
   const long = f.outcomes.length;
   const j = p.count / 2;
-  const own = keep.response?.law === f.law && keep.response.low === low && keep.response.high === high ? keep.response : (keep.response = { law: f.law, low, high, pixels: {}, reach: reachOf(f, j, long) });
+  const own = keep.response?.law === f.law && keep.response.low === home.low && keep.response.high === home.high ? keep.response : (keep.response = { law: f.law, low: home.low, high: home.high, pixels: {}, reach: reachOf(f, j, long) });
   const reach = f.fixed?.y ?? own.reach;
+  const at_ = moved(f, { ...home, from: -reach, to: reach }, p);
+  const { low, high, from, to, off } = at_;
+  const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
+  const Y = (q) => main[1] + main[3] * (1 - (q - from) / (to - from));
   const step = f.outcomes[1] - f.outcomes[0];
-  const cols = round(high - low);
+  const [first, end] = off ? columnsOf(low, high, j) : [low, high];
+  const cols = round(end - first);
   const points = 120;
   const grain = [cols < 45 ? 10 : 1, 1];
-  pixels(c, { width: cols * grain[0], height: points, at: main, keep: own.pixels, key: `${theme.name} ${low} ${high} ${reach}`, fill: (out) => {
+  const fill = (out) => {
     let top = 0;
-    const at = (k, i) => {
-      const m = round(j - (low + 0.5 + k));
-      const s = round((reach - ((i + 0.5) * 2 * reach) / points - f.outcomes[0]) / step);
+    const at = (k, i, left = first, upper = to) => {
+      const m = round(j - (left + 0.5 + k));
+      const s = round((upper - ((i + 0.5) * 2 * reach) / points - f.outcomes[0]) / step);
       return m < 0 || m > p.count || s < 0 || s >= long ? 0 : f.law[m * long + s];
     };
-    for (let i = 0; i < points; i++) for (let k = 0; k < cols; k++) top = max(top, at(k, i));
+    for (let i = 0; i < points; i++) for (let k = 0; k < round(home.high - home.low); k++) top = max(top, at(k, i, home.low, reach));
     columns(out, theme, cols, points, grain, (k, i) => min((at(k, i) / (top || 1)) ** 0.8, 1));
-  } });
-  const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
-  const Y = (q) => main[1] + main[3] * (0.5 - q / (2 * reach));
+  };
+  const map = (at) => pixels(c, { width: cols * grain[0], height: points, at, keep: own.pixels, key: `${theme.name} ${first} ${end} ${from} ${reach}`, fill });
+  if (off) inside(c, main, () => map([X(first), main[1], X(end) - X(first), main[3]]));
+  else map(main);
   const mean = sqrt(p.efficiency) * f.weak.mean;
   const slope = 2 * f.u[0] * sqrt(f.variance);
-  zero(c, theme, main, { bottom: [low, high], left: [-reach, reach] });
+  zero(c, theme, main, { bottom: [low, high], left: [from, to] });
   inside(c, main, () => {
     for (const s of [0, -1, 1]) polyline(c, [low, high].map((m) => [X(m), Y(mean + slope * m + s * sqrt(f.variance))]), reading, s ? 1.2 : 2, s ? [2, 3] : [6, 4]);
   });
-  box(c, theme, main, { size, bottom: { from: low, to: high, name: J, ticks: marks(low, high, main[2] / 46, j) }, left: { from: -reach, to: reach, name: value } });
+  box(c, theme, main, { size, bottom: { from: low, to: high, name: J, ticks: marks(low, high, main[2] / 46, j) }, left: { from, to, name: value } });
+  held(keep, at_, [(high - low) / main[2], (to - from) / main[3]], [{ at: main, x: true, y: true }]);
   key(c, theme, [["one", css([0.13, 0.6, 0.9], theme.light ? 0.6 : 1), [], 7], ["line", reading, [6, 4], 2]], main[0], y + size, size * 0.9, x + w);
 }
 function reachOf(f, j, long) {
@@ -27826,11 +27895,11 @@ function reachOf(f, j, long) {
   }
   return Math.ceil(far);
 }
-function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
+function populations(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
   const { state: blue, kalman } = inks(theme);
   const small = w < 230;
   const main = [x + (small ? 2.6 : 3.4) * size, y + 1.6 * size, w - (small ? 3.3 : 4.3) * size, h - 4.3 * size];
-  const { low, high } = f.window;
+  const { low, high } = moved(f, { ...f.window, from: 0, to: 0 }, p);
   const j = p.count / 2;
   const X = (m) => main[0] + (main[2] * (m - low)) / (high - low);
   const bar = main[2] / (high - low);
@@ -27863,6 +27932,7 @@ function populations(c, { frame: f, params: p, theme, size }, [x, y, w, h]) {
     for (let m = 0; m <= p.count; m++) if (limit[m] > top / 200) disc(c, X(j - m), Y(limit[m]), min(3, bar * 0.35), theme.strong, theme.paper, 1);
   });
   box(c, theme, main, { size, bottom: { from: low, to: high, name: f.axis === "x" ? "Jx" : "Jz", ticks: marks(low, high, main[2] / 46, j) }, left: { from: 0, to: top, name: f.axis === "x" ? "P(Jx)" : "P(Jz)" } });
+  keep.graph?.parts.push({ at: main, x: true }); // it has its axis from the map beside it
   const at = main[0];
   key(c, theme, [["state", blue, [], 7]], at, y + size, size * 0.9);
   const next = at + 1.75 * size * 0.9 + wide("state", size * 0.9) + 0.9 * size;
@@ -27969,7 +28039,7 @@ function estimates(c, { frame: f, theme, size }, [x, y, w, h], bare = false) {
   box(c, theme, main, { size, bottom: bare ? { ...span(n), name: null, bare } : span(n), left: { from: low, to: high, name: f.axis === "x" ? "<Jx>" : "<Jz>", whole: high - low > 3 } });
   key(c, theme, list, min(main[0], x + w - long), y + size, size * 0.9, x + w);
 }
-return { splits, draw };
+return { splits, drag, draw };
 })();
 
 // demos/parts/meter-guide.js
@@ -28373,7 +28443,7 @@ const { signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
 const { axisOf, nondemolition, strongest } = m_demos_parts_meter_js;
 const { Current, Pulses, fitting, optimised, tuned, unpicked } = m_demos_parts_meter_run_js;
-const { draw } = m_demos_parts_meter_view_js;
+const { drag, draw } = m_demos_parts_meter_view_js;
 const { guide } = m_demos_parts_meter_guide_js;
 
 const pulsed = (p) => p.runMode === "pulses";
@@ -28389,7 +28459,7 @@ const spinOf = (p) => (axisOf({ coupling: pulsed(p) ? p.coupling : p.interaction
 const PLAIN = {
   runMode: "pulses", count: 100, preparation: "spin", tilt: 90, azimuth: 0, relative: 0, left: 50, probe: "coherent", amplitude: 3, photons: 1, sign: "even", squeeze: 0.7,
   coupling: "phase", interaction: "phase", shift: "cancel", phase: 0.05, detector: "quadrature", angle: 90, sending: "single", train: 40, tune: "hand", rate: 2, pulses: 2000, efficiency: 1,
-  mixed: 100, applies: "replay", flight: "shown", motion: "off", tunnel: 0.3, repulsion: 0, course: "held", tunnelEnd: 0.3, repulsionEnd: 0, panel: "course", axes: "auto", atomsAs: "ball", gap: "hidden",
+  mixed: 100, applies: "replay", flight: "shown", motion: "off", tunnel: 0.3, repulsion: 0, course: "held", tunnelEnd: 0.3, repulsionEnd: 0, panel: "course", axes: "auto", moveJ: 0, moveY: 0, atomsAs: "ball", gap: "hidden",
 };
 const moving = (p) => p.motion === "on";
 const ramped = (p) => moving(p) && p.course === "ramp";
@@ -28458,6 +28528,8 @@ const it_ = define({
     gap: choice("Error of the estimate, $\\Delta(J - J_\\mathrm{est})$", [["hidden", "Hidden"], ["shown", "Shown"]], PLAIN.gap, { group: "plots", look: true, when: (p) => pulsed(p) && p.panel === "widths" }),
     atomsAs: choice("Show the atoms by", [["ball", "Wigner function"], ["dicke", "Dicke states"]], PLAIN.atomsAs, { group: "plots", look: true }),
     axes: choice("Axis limits", [["auto", "Follow the data"], ["fixed", "Fixed"]], PLAIN.axes, { group: "plots", look: true }),
+    moveJ: range("Map of readings, moved along the spin by", [-100, 100, 0.5], PLAIN.moveJ, { group: "plots", look: true, exact: true, limits: (p) => [-p.count, p.count], text: (v) => signed(v, 1) }),
+    moveY: range("and along the readings by", [-100, 100, 0.5], PLAIN.moveY, { group: "plots", look: true, exact: true, text: (v) => signed(v, 1) }),
     jLow: range("Spin from", [-50, 50, 0.5], -20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
     jHigh: range("Spin to", [-50, 50, 0.5], 20, { group: "plots", look: true, when: fixed, exact: true, limits: (p) => [-p.count / 2, p.count / 2], text: (v) => signed(v, 1) }),
     yReach: range("Readings, and the plane of the light, up to", [1, 40, 0.5], 6, { group: "plots", look: true, when: fixed, exact: true, text: (v) => `±${v}` }),
@@ -28496,11 +28568,12 @@ const it_ = define({
   buttons: [
     { label: "Send a pulse", act: "send", main: true, play: true, when: (p) => pulsed(p) && p.sending === "single" },
     { label: "Optimise", press: optimise, key: "o", when: pulsed, why: unpicked },
+    { label: "Centre the map", set: () => ({ moveJ: 0, moveY: 0 }), when: (p) => Boolean(p.moveJ || p.moveY) },
   ],
   pictures: {
     stage: canvas(draw, {
-      home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
-      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys.",
+      home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4, hand: { ...drag, cursor: "grab" }, hint: "Drag a ball to turn it, or the map of readings to move it.",
+      label: "The Wigner function of the atoms on a ball, over that of the light in its plane: before a pulse, once the two are entangled, and after the reading. Beside them, how the reading goes with the split of the atoms, and the record so far. Drag to turn the balls, or use the arrow keys. Drag the map of readings to move its axes, or set that under Plots.",
     }),
   },
   tools: (view, box) => {
@@ -28512,7 +28585,7 @@ const it_ = define({
     : { pulses: f.k, mean: f.k ? f.lines.exact[f.k - 1] : f.start.mean, limit: f.k ? f.lines.limit[f.k - 1] : f.start.mean, fit: f.k ? f.lines.fit[f.k - 1] : null, kalman: f.k ? f.lines.kalman[f.k - 1] : f.start.mean, like: f.like, phase: f.phase, resolves: f.resolves, read: f.share, purity: f.purity }),
   words: [
     STORY,
-    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all. The dot inside is where the spin points on average. In the charts, colours only tell curves apart: blue for the state, orange for readings and what is made of them, green for purity, errors and Kalman's filter.",
+    "Red is where a Wigner function is above zero and blue where it is below. Drag a ball to turn them all, or the map of readings to move its axes. The dot inside is where the spin points on average. In the charts, colours only tell curves apart: blue for the state, orange for readings and what is made of them, green for purity, errors and Kalman's filter.",
   ],
   tell,
   notes: [

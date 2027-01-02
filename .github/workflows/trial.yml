@@ -1,71 +1,86 @@
-# Only on this branch: runs one check of tests/browsers.mjs many times, as it was and as it is now.
-name: Trial of one browser check
+# Only on this branch: opens labs of the built site many times while its worker changes, with the shared pages as they were and as they are now.
+name: Trial of the worker's change
 on:
   push:
     branches: [claude/moved-check-trial]
 permissions:
   contents: read
 concurrency:
-  group: trial-9
+  group: trial-worker
   cancel-in-progress: true
 jobs:
-  trial:
-    name: ${{ matrix.name }}
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: new }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, path: old, ref: 7a9de8b0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: |
+          for it in old new; do "$it/tools/build_site.sh" "$PWD/sites/$it" > /dev/null; done
+          grep -c skipWaiting\(\) sites/*/sw.js || true
+          tar cf sites.tar sites
+      - uses: actions/upload-artifact@v4
+        with: { name: sites, path: sites.tar, retention-days: 1 }
+  trial:
+    needs: build
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: last-very-slow-a, file: last, RUNS: 48, PAR: 3, SLOW: 1500 }
-          - { name: last-very-slow-b, file: last, RUNS: 48, PAR: 3, SLOW: 1500 }
-          - { name: last-very-slow-c, file: last, RUNS: 48, PAR: 3, SLOW: 1500 }
-          - { name: last-slow, file: last, RUNS: 50, PAR: 3, SLOW: 500 }
-          - { name: last-plain, file: last, RUNS: 50, PAR: 1, SLOW: 0 }
-          - { name: last-load, file: last, RUNS: 60, PAR: 4, SLOW: 0, BURN: 4 }
-          - { name: last-broken, file: last, RUNS: 2, PAR: 2, SLOW: 0, BREAKS: plain-worker old-stays never-takes-over no-way-on-offline lab-script-gone no-forwarding }
-          - { name: gentle-bare, ENGINE: bare, RUNS: 120, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150, GENTLE: 1 }
-          - { name: gentle-webkit, ENGINE: webkit, RUNS: 200, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150, GENTLE: 1 }
+          - { name: before-chromium-a, ENGINE: bare, FROM: 0, TO: 0, RUNS: 30 }
+          - { name: before-chromium-b, ENGINE: bare, FROM: 0, TO: 0, RUNS: 30 }
+          - { name: before-webkit, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 200 }
+          - { name: ships-chromium, ENGINE: bare, FROM: 0, TO: 1, RUNS: 150 }
+          - { name: ships-webkit, ENGINE: webkit, FROM: 0, TO: 1, RUNS: 200 }
+          - { name: after-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 150 }
+          - { name: after-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 200 }
+          - { name: two-tabs-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
+          - { name: two-tabs-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
+          - { name: claim-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 100, MODE: claim }
+          - { name: claim-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 100, MODE: claim }
+          - { name: button-before-chromium, ENGINE: bare, FROM: 0, TO: 0, RUNS: 5, MODE: button, FILES: 1 }
+          - { name: button-before-webkit, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 5, MODE: button, FILES: 1 }
+          - { name: button-ships-chromium, ENGINE: bare, FROM: 0, TO: 1, RUNS: 5, MODE: button, FILES: 1 }
+          - { name: button-after-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 5, MODE: button, FILES: 1 }
+          - { name: button-after-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 5, MODE: button, FILES: 1 }
+          - { name: moved-check, CHECK: 1 }
     env:
-      RUNS: ${{ matrix.RUNS }}
-      PAR: ${{ matrix.PAR }}
-      SLOW: ${{ matrix.SLOW }}
-      HEAL: ${{ matrix.HEAL }}
-      STATES: ${{ matrix.STATES }}
-      SWSLOW: ${{ matrix.SWSLOW }}
-      BUTTON: ${{ matrix.BUTTON }}
-      ENGINE: ${{ matrix.ENGINE }}
-      LATE: ${{ matrix.LATE }}
-      FILES: ${{ matrix.FILES }}
-      GENTLE: ${{ matrix.GENTLE }}
-      PAGE: ${{ matrix.PAGE }}
-      LONGER: ${{ matrix.LONGER }}
-      KEEP: ${{ matrix.KEEP }}
-      EVENTS: ${{ matrix.EVENTS }}
-      CHANGE: ${{ matrix.CHANGE }}
-      BURN: ${{ matrix.BURN }}
-      BREAKS: ${{ matrix.BREAKS }}
-      PROBES: ${{ matrix.PROBES }}
-      FILE: ${{ matrix.file }}
       TRIAL: ${{ matrix.name }}
+      ENGINE: ${{ matrix.ENGINE }}
+      FROM: ${{ matrix.FROM }}
+      TO: ${{ matrix.TO }}
+      RUNS: ${{ matrix.RUNS }}
+      TWO: ${{ matrix.TWO }}
+      MODE: ${{ matrix.MODE || 'lab' }}
+      FILES: ${{ matrix.FILES || '40' }}
+      CHECK: ${{ matrix.CHECK }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: tools/build_site.sh "$RUNNER_TEMP/site" > /dev/null
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: sites }
       - run: |
+          tar xf sites.tar
           mkdir "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
           npm install --silent --no-audit --no-fund playwright@1.66.1
           get() { timeout 240 npx playwright install --with-deps chromium webkit > /dev/null; }
           get || get || get
       - run: |
-          export PLAYWRIGHT_AT="$RUNNER_TEMP/pw"
-          if [ -n "$ENGINE" ]; then node tests/race.mjs "$RUNNER_TEMP/site"; exit; fi
-          go() { node "tests/trial-$FILE.mjs" "$RUNNER_TEMP/site" "$RUNNER_TEMP/shots" || true; }
-          for i in $(seq 1 "${BURN:-0}"); do node -e 'for(;;);' & done
-          if [ -n "$BREAKS" ]; then for b in $BREAKS; do echo "== broken: $b"; BREAK=$b TRIAL="broken $b" go; done
-          else go; fi
-          [ -z "$BURN" ] || kill $(jobs -p)
+          export PLAYWRIGHT_AT="$RUNNER_TEMP/pw" SITES="$PWD/sites/old,$PWD/sites/new"
+          if [ -n "$CHECK" ]; then
+            go() { node tests/browsers.mjs "$1" "$RUNNER_TEMP/shots" bloch 2>&1 | grep -A4 " moved,\|things are" || true; }
+            for i in $(seq 5); do go sites/new; done
+            echo "== with the worker as it was, this check has to fail"
+            cp -r sites/new sites/broken; cp sites/old/sw.js sites/broken/sw.js; cp old-worker.js tools/pages/worker.js; for i in 1 2; do go sites/broken; done
+            exit
+          fi
+          node tests/race.mjs
