@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-worker-4
+  group: trial-worker-5
   cancel-in-progress: true
 jobs:
   build:
@@ -34,24 +34,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before-link-chromium-a, ENGINE: bare, FROM: 0, TO: 0, HOW: link, RUNS: 30 }
-          - { name: before-link-chromium-b, ENGINE: bare, FROM: 0, TO: 0, HOW: link, RUNS: 30 }
-          - { name: before-link-webkit-a, ENGINE: webkit, FROM: 0, TO: 0, HOW: link, RUNS: 100 }
-          - { name: before-link-webkit-b, ENGINE: webkit, FROM: 0, TO: 0, HOW: link, RUNS: 100 }
-          - { name: before-frame-chromium-a, ENGINE: bare, FROM: 0, TO: 0, HOW: frame, RUNS: 30 }
-          - { name: before-frame-chromium-b, ENGINE: bare, FROM: 0, TO: 0, HOW: frame, RUNS: 30 }
-          - { name: before-frame-webkit-a, ENGINE: webkit, FROM: 0, TO: 0, HOW: frame, RUNS: 100 }
-          - { name: before-frame-webkit-b, ENGINE: webkit, FROM: 0, TO: 0, HOW: frame, RUNS: 100 }
-          - { name: ships-link-chromium-a, ENGINE: bare, FROM: 0, TO: 1, HOW: link, RUNS: 75 }
-          - { name: ships-link-webkit-a, ENGINE: webkit, FROM: 0, TO: 1, HOW: link, RUNS: 100 }
-          - { name: ships-frame-chromium-a, ENGINE: bare, FROM: 0, TO: 1, HOW: frame, RUNS: 75 }
-          - { name: ships-frame-webkit-a, ENGINE: webkit, FROM: 0, TO: 1, HOW: frame, RUNS: 100 }
-          - { name: after-link-chromium-a, ENGINE: bare, FROM: 1, TO: 1, HOW: link, RUNS: 75 }
-          - { name: after-link-chromium-b, ENGINE: bare, FROM: 1, TO: 1, HOW: link, RUNS: 75 }
-          - { name: after-link-webkit-a, ENGINE: webkit, FROM: 1, TO: 1, HOW: link, RUNS: 100 }
-          - { name: after-link-webkit-b, ENGINE: webkit, FROM: 1, TO: 1, HOW: link, RUNS: 100 }
-          - { name: after-frame-chromium-a, ENGINE: bare, FROM: 1, TO: 1, HOW: frame, RUNS: 75 }
-          - { name: after-frame-webkit-a, ENGINE: webkit, FROM: 1, TO: 1, HOW: frame, RUNS: 100 }
+          - { name: moved-a, CHECK: 30 }
+          - { name: moved-b, CHECK: 30 }
     env:
       TRIAL: ${{ matrix.name }}
       ENGINE: ${{ matrix.ENGINE }}
@@ -79,10 +63,10 @@ jobs:
       - run: |
           export PLAYWRIGHT_AT="$RUNNER_TEMP/pw" SITES="$PWD/sites/old,$PWD/sites/new"
           if [ -n "$CHECK" ]; then
-            go() { node tests/browsers.mjs "$1" "$RUNNER_TEMP/shots" bloch 2>&1 | grep -A4 " moved,\|things are" || true; }
-            for i in $(seq 3); do go sites/new; done
+            MANY=$CHECK node tests/browsers.mjs sites/new "$RUNNER_TEMP/shots" bloch 2>&1 | grep "moved\|^      " || true
             echo "== with the worker as it was, this check has to fail"
-            cp -r sites/new sites/broken; cp sites/old/sw.js sites/broken/sw.js; cp old-worker.js tools/pages/worker.js; for i in 1 2; do go sites/broken; done
+            cp -r sites/new sites/broken; cp sites/old/sw.js sites/broken/sw.js; cp old-worker.js tools/pages/worker.js
+            MANY=3 node tests/browsers.mjs sites/broken "$RUNNER_TEMP/shots" bloch 2>&1 | grep "moved\|^      " || true
             exit
           fi
           node tests/race.mjs

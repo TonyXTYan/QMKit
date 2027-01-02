@@ -316,6 +316,12 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     assert.ok(await page.locator("#labs .card").count() >= demos.length);
     await reached(page);
   });
+  if (process.env.MANY) {
+    let bad = 0;
+    if (engine === "chromium") for (let i = 0; i < +process.env.MANY; i++) { const n = trouble.length; await moved(browser, { lowest, drawn, say }); if (trouble.length > n) bad++; }
+    if (engine === "chromium") console.log(`RESULT moved: ${bad} of ${process.env.MANY} failed`);
+    return browser.close();
+  }
   for (const name of names) {
     await visit(LAB(name), name, async (page) => {
       await drawn(page);
