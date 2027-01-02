@@ -160,6 +160,8 @@ TeXCast/tools/texcast -m slides -H talk.tex
 - **A choice** such as `shape` cannot glide, so say `types={shape=switch}` if a step changes one.
 - **`width` and `height`** are millimetres of the slide, 88 by 56 for a figure beside a column.
 
+Some labs come with a whole slide, ready to copy: steps, labels set by LaTeX, and a slider. **Copy its ready TeXCast slide** is under Advanced on the lab's page, and [As part of the slide](demos.md#as-part-of-the-slide) says what is different about it.
+
 A slide has a few settings more, such as `points` for the size of the words: [Using and writing labs](demos.md#on-a-texcast-slide) has them all.
 [`examples/texcast/qmkit-slides.tex`](../examples/texcast/qmkit-slides.tex) is a longer deck, with a slider on a slide.
 

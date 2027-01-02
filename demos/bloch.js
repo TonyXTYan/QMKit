@@ -5,6 +5,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { count, disc, percent, polyline, signed } from "./kit/draw.js";
 import { Globe } from "./kit/globe.js";
 import { canvas } from "./kit/pictures.js";
+import { sizeOf } from "./kit/words.js";
 import { BLOCH, BlochRun, LASTS, fades, rabiCurve, rabiFading, ramseyCurve, ramseyFading, sequence } from "./parts/sim.js";
 
 const SPAN = 1.5; // MHz of detuning either side in the Ramsey chart
@@ -73,16 +74,28 @@ export default define({
     ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
     ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
   ],
+  slide: {
+    words: { zero: "$|0\\rangle$", one: "$|1\\rangle$", x: "$x$", y: "$y$" },
+    at: { rabi: 1, detuning: 0 },
+    steps: [
+      { time: 0, say: "The state of one qubit is a point on a ball, and $|0\\rangle$ is at the top." },
+      { time: 0.5, seconds: 2, say: "A $\\pi$ pulse takes it to $|1\\rangle$: half a turn about $x$." },
+      { time: 3, detuning: 0.6, seconds: 5, say: "Off resonance the axis tilts, and the state never gets all the way down." },
+    ],
+    controls: { detuning: { caption: "Detuning in MHz" } },
+    notes: "Drag the ball to turn it. The slider tilts the axis of the drive.",
+  },
 });
 
 function draw(c, state) {
   const { frame: { v, trail, on, held }, params, angle, theme, w, h, keep, room } = state;
   // Buttons run under the ball, on a narrow screen in more than one row.
-  const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
+  const [share, middle] = state.slide ? [0.37, 0.5] : !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
   const ball = new Globe(angle, [w / 2, h * middle], Math.min(w * 0.36, h * share));
   ball.skin(c, { theme, keep });
   ball.circles(c, theme);
-  ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0]], ["y", [0, 1, 0]]]);
+  const out = state.slide ? 1 + (13 + 0.5 * sizeOf("zero", 17)) / ball.radius : 1.13; // clear of the arrow's tip, which a step may leave there
+  ball.letters(c, theme, [["|0⟩", [0, 0, 1], out, "zero"], ["|1⟩", [0, 0, -1], out, "one"], ["x", [1, 0, 0], state.slide ? out : 1.16], ["y", [0, 1, 0], state.slide ? out : 1.16]]);
 
   // The axis the state turns about, which tilts while the drive is on.
   const omega = on ? params.rabi : 0;

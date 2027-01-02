@@ -1,4 +1,4 @@
-# Only on this branch: opens labs of the built site many times while its worker changes, with the shared pages as they were and as they are now.
+# Only on this branch: the check of a lab kept before the move, many times, with the old worker at leisure and busy.
 name: Trial of the worker's change
 on:
   push:
@@ -6,67 +6,38 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-worker-5
+  group: trial-worker-6
   cancel-in-progress: true
 jobs:
-  build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: new }
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false, path: old, ref: 7a9de8b068a154fb95379b0b7773eac9bed44572 }
-      - uses: actions/setup-node@v7
-        with: { node-version: 22 }
-      - run: |
-          for it in old new; do "$it/tools/build_site.sh" "$PWD/sites/$it" > /dev/null; done
-          grep -c skipWaiting\(\) sites/*/sw.js || true
-          tar cf sites.tar sites
-      - uses: actions/upload-artifact@v4
-        with: { name: sites, path: sites.tar, retention-days: 1 }
   trial:
-    needs: build
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: moved-a, CHECK: 30 }
-          - { name: moved-b, CHECK: 30 }
+          - { name: was-busy, FILE: browsers-was.mjs, BUSY: 8000, MANY: 5 }
+          - { name: now-busy, FILE: browsers.mjs, BUSY: 8000, MANY: 30 }
+          - { name: now, FILE: browsers.mjs, MANY: 60 }
+          - { name: now-without-the-mend, FILE: browsers.mjs, MANY: 4, BROKEN: 1 }
     env:
-      TRIAL: ${{ matrix.name }}
-      ENGINE: ${{ matrix.ENGINE }}
-      FROM: ${{ matrix.FROM }}
-      TO: ${{ matrix.TO }}
-      RUNS: ${{ matrix.RUNS }}
-      TWO: ${{ matrix.TWO }}
-      HOW: ${{ matrix.HOW }}
-      MODE: ${{ matrix.MODE || 'lab' }}
-      FILES: ${{ matrix.FILES || '40' }}
-      CHECK: ${{ matrix.CHECK }}
+      BUSY: ${{ matrix.BUSY }}
+      MANY: ${{ matrix.MANY }}
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
-      - uses: actions/download-artifact@v4
-        with: { name: sites }
+      - run: tools/build_site.sh "$PWD/built" > /dev/null
       - run: |
-          tar xf sites.tar
           mkdir "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
           npm install --silent --no-audit --no-fund playwright@1.66.1
           get() { timeout 240 npx playwright install --with-deps chromium webkit > /dev/null; }
           get || get || get
       - run: |
-          export PLAYWRIGHT_AT="$RUNNER_TEMP/pw" SITES="$PWD/sites/old,$PWD/sites/new"
-          if [ -n "$CHECK" ]; then
-            MANY=$CHECK node tests/browsers.mjs sites/new "$RUNNER_TEMP/shots" bloch 2>&1 | grep "moved\|^      " || true
-            echo "== with the worker as it was, this check has to fail"
-            cp -r sites/new sites/broken; cp sites/old/sw.js sites/broken/sw.js; cp old-worker.js tools/pages/worker.js
-            MANY=3 node tests/browsers.mjs sites/broken "$RUNNER_TEMP/shots" bloch 2>&1 | grep "moved\|^      " || true
-            exit
-          fi
-          node tests/race.mjs
+          export PLAYWRIGHT_AT="$RUNNER_TEMP/pw"
+          if [ -n "${{ matrix.BROKEN }}" ]; then cp old-worker.js tools/pages/worker.js; cp old-worker.js built/sw.js; fi
+          node "tests/${{ matrix.FILE }}" built "$RUNNER_TEMP/shots" bloch > out.txt 2>&1 || true
+          grep "moved" -A1 out.txt | cut -c1-220; tail -3 out.txt
+          grep -q "RESULT moved" out.txt
