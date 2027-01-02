@@ -105,6 +105,8 @@ Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straigh
 - **The line leaves the sine.** $`J_{\text{est}}`$ comes out too small by about $`\varphi^2m^3/6`$. For a coherent state that counts once it is as large as $`\sigma`$ for $`m \approx \sqrt N`$, two standard deviations out. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$.
 - **The sine comes down again.** Past $`90°`$, $m$ and $`\pi/\varphi - m`$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$, and for a coherent state $`2\varphi\sqrt N < \pi/2`$ is enough in practice. A reading of $x$ as well would tell the two apart, but not values that differ by $`2\pi/\varphi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits, faint where there are no atoms. The state does not go by the estimate, so it is right either way, and can be left in several places at once. In the preset "Too strong: the phase folds over" both halves of a NOON state have a mean of zero, and the reading says nothing about the well.
 
+The line touches the curve at $m = 0$ as long as that is the sensible place. Once the atoms are known to be on another branch of the curve, or the detector has been turned to where they are, the lab draws it through $`\langle J_z\rangle`$ instead, and $`J_{\text{est}}`$ goes by that line.
+
 ### Why repeated readings say less and less
 
 With $V$ for the variance of $`J_z`$ and Gaussian shapes, the noise of the light adds to that of the atoms:
@@ -226,6 +228,29 @@ But even so the last doubt never quite goes. Take two splits $a$ and $b$ that ar
 
 for any detector whatever, since a reading cannot tell two states apart better than their overlap allows. Neighbours in coherent light have $`|\langle u_a|u_b\rangle| = e^{-2\alpha^2\sin^2(\varphi/2)}`$, and homodyne detection at the right angle reaches the bound. This is small, and it multiplies with each pulse, but it is not zero. **So no finite number of pulses of finite strength makes an exact Fock state** from atoms that are not in one. They come as near as you like, faster than any power of the number of pulses.
 
+### One pulse at a time
+
+**Optimise**, beside **Send a pulse**, makes the same choice once. It sets the two sliders to the strength and the angle that tell the most about $`P(J_z)`$ as the next pulse will find it, or about $`P(J_x)`$ if that is what the light reads, and sends nothing. The pulses before it stay as they were, so if a changed setting went over all pulses again, the button sets **A changed setting counts** to **From the next pulse**. Its key is O.
+
+Is this also the pulse whose readings match $`P(J_z)`$ the best, the ones that go with $J_z$ the closest? Take Gaussian $P(m)$ with the variance $V$, read where the sine is steepest, and $`u = \varphi^2V`$. The averages of $`m\sin\varphi m`$ and $`\sin^2\varphi m`$ over a Gaussian are $`\varphi Ve^{-u/2}`$ and $`(1 - e^{-2u})/2`$, so
+
+```math
+r^2 = \frac{2\alpha^2\,(\varphi Ve^{-u/2})^2}{V\,\big(\tfrac12 + \alpha^2(1 - e^{-2u})\big)} = \frac{4\alpha^2\,u\,e^{-u}}{1 + 2\alpha^2(1 - e^{-2u})}.
+```
+
+For small $u$ this goes up with the strength, as the readings rise out of the noise, and for large $u$ it falls, as the phase folds. In between lies a best strength, and for a single Gaussian crowd the button finds nearly the same one:
+
+| $`\alpha`$ | $`\varphi\,\Delta J_z`$ with the highest $r$ | As the button picks |
+|---|---|---|
+| 1 | 0.86 | 0.92 |
+| 2 | 0.73 | 0.71 |
+| 3 | 0.65 | 0.63 |
+| 6 | 0.52 | 0.48 |
+
+There $r$ is within half a percent of its highest. **In general the two are not the same.** If the atoms are in two crowds, as in the preset **Fade a cat of atoms**, $r$ is highest for a pulse that tells which crowd it is, at $`\varphi = 0.036`$ with $r = 0.98$ and 1.0 bits. The button picks 0.097, where $r$ is 0.89 but the pulse tells 1.6 bits, because it also says where in the crowd the atoms are. And light in an even or odd cat state has $r = 0$ whatever its phase does, since its mean stays at zero, while the shape of its readings still tells something. So the button goes by the bits.
+
+It goes by the light as it is set. A push does not fold, so there it takes the strongest, read along $y$. The exception is light with fringes, as in a cat or a Fock state: if the atoms are in a few places only, a push by just one fringe would look like none at all. There is nothing to pick with an exchange, which changes the split that it reads, when photons are counted, when all atoms are at one split, or for a phase shift of light that has no phase.
+
 ## Many weak pulses
 
 **The limit** in the lab is what becomes of a run when its pulses get ever weaker and ever more, while the strength $\kappa T$ of the whole run stays as it is. Each pulse then does next to nothing, and only the sum over many of them counts. By the central limit theorem that sum is Gaussian, so of each pulse only the mean and the variance of its reading are left. The record becomes a current with white noise, and the jumps of the state become a random walk, the stochastic master equation below. It is a limit of the description and not of what can be measured: a real beam comes close to it if each stretch of light that is short against everything the atoms do tells very little by itself.
@@ -333,6 +358,7 @@ A change of a setting sends the same pulses again with the same random numbers. 
 | | How it was checked |
 |---|---|
 | One pulse: $p(q)$, both reduced states, the state after a reading | against dense matrices in 60 number states, for 48 mixtures of coupling, light and detector, to $10^{-6}$: [`tests/symbolic/measurement.py`](../tests/symbolic/measurement.py) |
+| The pulse that **Optimise** and **The most telling** pick | against a scan of strengths and angles by a separate program with the wave functions in closed form, in 220 mixtures of atoms, light and coupling: the bits agree to 0.005, and the pick tells at least 83% of the most found. [The tests](../tests/js/demos/quantum-measurement.test.mjs) repeat it for coherent light |
 | The formulas on this page | derived with SymPy, in the same file. The Wolfram Language repeats the main ones ([`measurement.wls`](../tests/symbolic/measurement.wls)), and nothing rests on that alone |
 | What a pulse leaves of a coherence, the closed solution of the limit, Kalman's step, how far the bend can add up, and that many pulses of coherent light become the master equation, with a bound for the rest | [proved in Lean](proofs.md#a-spin-that-light-reads), with Itô's rule put in by hand |
 | Runs with motion, mixed atoms and either treatment of the light shift | against products of dense matrix exponentials in the modes' own basis, to $10^{-7}$, and the limit against the exponential of its whole generator, in the same file |

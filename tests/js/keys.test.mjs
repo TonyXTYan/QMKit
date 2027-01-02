@@ -66,6 +66,36 @@ test("P pauses, R starts again and the space bar sends a pulse, as soon as the l
   assert.equal((await list()).Space, "Pause or play", "where there is nothing to send");
 });
 
+test("O optimises the next pulse of the measurement lab, and says why where it can't", async () => {
+  await open("quantum-measurement");
+  const { body } = document, calm = async () => (await view.settled(), await pass(5));
+  const hint = () => view.main.box.querySelectorAll(".qmkit-hint").at(-1)?.textContent ?? "";
+  assert.equal((await list()).O, "Optimise");
+  const it = button("Optimise");
+  assert.equal(it.getAttribute("aria-disabled"), "false");
+  key(body, " ");
+  await calm();
+  key(body, "o");
+  await calm();
+  const { phase, angle, applies } = view.params;
+  assert.ok(phase > 0.1, "stronger than the first pulse, for atoms that are narrower now");
+  assert.equal(applies, "next");
+  assert.match(hint(), new RegExp(`^Next pulse: strength ${phase.toFixed(2)}, read at ${angle}°. It tells about 1.\\d\\d bits.$`));
+  const { frame } = view.shown;
+  assert.deepEqual([frame.record.length, frame.record[0].phase, frame.ahead], [1, 0.05, true], "and nothing has been sent");
+  view.set({ detector: "count" });
+  await calm();
+  assert.equal(it.getAttribute("aria-disabled"), "true");
+  it.click();
+  await calm();
+  assert.match(hint(), /Set Read to A quadrature first/);
+  assert.equal(view.params.phase, phase);
+  view.set({ runMode: "continuous" });
+  await calm();
+  assert.ok(it.hidden);
+  assert.equal((await list()).O, undefined);
+});
+
 test("keys are left to whoever is typing, to a button that the Tab key came to, and to the browser", async () => {
   await open("quantum-measurement");
   const plays = view.playing, is = () => assert.equal(view.playing, plays);

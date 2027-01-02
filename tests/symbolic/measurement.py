@@ -312,6 +312,11 @@ entropy = lambda var: sp.integrate(sp.expand_log(-gauss(y, 0, var) * log(gauss(y
 check("a Gaussian of variance v has the entropy ½ log₂(2πe v)", sp.expand_log(entropy(v) - log(2 * sp.pi * sp.E * v, 2) / 2, force=True))
 check("so a pulse tells ½ log₂(1 + V/σ²) = −½ log₂(1 − r²) bits", sp.expand_log(log(Ve / S, 2) / 2 + log(1 - r2, 2) / 2, force=True))
 check("and its strength is r/√(1 − r²) over 2αΔJz", (al * ph * 2 * sp.sqrt(V)) ** 2 - (r2 / (1 - r2)).subs(S, noise**2))
+# The whole sine instead of a straight line, for Gaussian P(m) of variance V read where the mean reading is steepest: the correlation has a top, and with it a best strength
+u_ = sp.Symbol("u", positive=True)  # φ²V
+bell = lambda f_: sp.integrate(sp.expand(gauss(m_, 0, V) * f_.rewrite(exp)), (m_, -oo, oo))
+mq, qq = sp.sqrt(2) * al * bell(m_ * sin(ph * m_)), R(1, 2) + 2 * al**2 * bell(sin(ph * m_) ** 2)
+check("past the straight line r² = 4α²u e^(−u)/(1 + 2α²(1 − e^(−2u))) with u = φ²V", sp.simplify((mq**2 / (V * qq)).subs(ph, sp.sqrt(u_ / V)).rewrite(exp) - 4 * al**2 * u_ * exp(-u_) / (1 + 2 * al**2 * (1 - exp(-2 * u_)))))
 check("coherent light reads with a variance of ½ + 2α² at most, so no pulse tells more than ½ log₂(1 + 4α²)", (R(1, 2) + 2 * al**2) / R(1, 2) - (1 + 4 * al**2))
 c1, c2 = sp.symbols("c1 c2", real=True)
 check("two Gaussians at a distance d overlap by e^(−d²/(8v)): ∫√(p₁p₂)", sp.integrate(sp.sqrt(1 / (sp.pi)) * exp(-((y - c1) ** 2 + (y - c2) ** 2) / 2), (y, -oo, oo)) - exp(-((c1 - c2) ** 2) / 4))

@@ -9,6 +9,7 @@ const { LN2, PI, abs, ceil, floor, log, log2, max, min, round, sin } = Math;
 const ROWS = 720; // turns of the light that are worked out
 const STEP = 0.1; // of a reading
 const PARTS = 16; // between two turns, or two readings, the light is a mix of both in so many parts
+const PUSHES = 40; // strengths of a push that are tried
 const FAINT = 1e-7;
 const NONE = 1e-9; // bits: only what rounding leaves
 /**
@@ -91,9 +92,10 @@ export class Telling {
   }
   /** The strength up to `top` and the angle that tell the most, or nearly the most. Null where no pulse of this light tells anything. */
   best(P, { top, push = false }) {
-    if (push) {
-      const bits = this.bits(P, { phase: top, angle: PI / 2, push });
-      return bits < NONE ? null : { phase: top, angle: 90, bits }; // a push does not fold over: the stronger the better
+    if (push) { // it does not fold over, so the stronger the better. Only light with fringes can look the same once it has been moved by one of them, which matters for atoms in a few places
+      const tried = Array.from({ length: PUSHES }, (_, i) => (i + 1 < PUSHES ? +((top * (i + 1)) / PUSHES).toPrecision(3) : top)).map((phase) => ({ phase, angle: 90, bits: this.bits(P, { phase, angle: PI / 2, push }) }));
+      const [most, strongest] = [tried.reduce((a, b) => (b.bits > a.bits ? b : a)), tried.at(-1)];
+      return most.bits < NONE ? null : strongest.bits > 0.99 * most.bits ? strongest : most;
     }
     const strengths = Array.from({ length: 48 }, (_, i) => top * (0.004 / top) ** (1 - i / 47));
     const tried = strengths.map((phase) => {
@@ -107,8 +109,8 @@ export class Telling {
     const most = max(...tried.map(({ bits }) => bits));
     if (most < NONE) return null;
     let found = tried.find(({ bits }) => bits >= ENOUGH * most);
-    found = { ...found, phase: min(+found.phase.toPrecision(3), top) };
-    for (const off of [-10, -5, 0, 5, 10]) {
+    found = { ...found, phase: min(+found.phase.toPrecision(3), top), bits: -1 }; // told anew for the strength that is really set
+    for (const off of [0, -10, -5, 5, 10]) {
       const angle = (found.angle + off + 180) % 180;
       const bits = this.bits(P, { phase: found.phase, angle: (angle * PI) / 180 });
       if (bits > found.bits) found = { ...found, angle, bits };
