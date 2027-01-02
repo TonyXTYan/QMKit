@@ -12,6 +12,7 @@ import { device, wake } from "./sound.js";
 import { DEFAULT, PLAIN, SERIF, calm, themeOf } from "./style.js";
 import { plain, write } from "./tex.js";
 import { Units } from "./units.js";
+import { taking, taken, word } from "./words.js";
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
@@ -58,10 +59,10 @@ class Shown {
   #gone = new AbortController();
   #pins = [];
   #size = "";
-  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false, closer = 1 }) {
+  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false, closer = 1, slide = null }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`lab ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, hands, dirty: true, draws: 0, keep: {}, room: 0, head: 0, under: 0, fingers: new Map() });
+    Object.assign(this, { view, picture, units, hands, slide, dirty: true, draws: 0, keep: {}, room: 0, head: 0, under: 0, fingers: new Map() });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -149,7 +150,7 @@ class Shown {
       });
       this.#keeps(() => held);
     }
-    if (!this.turns) return;
+    if (!this.turns || this.hands === "things") return;
     this.#two(on);
     canvas.tabIndex = 0;
     canvas.style.cursor = "grab";
@@ -214,7 +215,7 @@ class Shown {
     canvas.style.touchAction = "pan-y";
     const tell = (name, what) => {
       if (!hand[name] || !view.shown) return false;
-      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, slide: Boolean(this.slide), room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
       return ["loose", "held"].includes(took) ? took : took !== false;
@@ -357,12 +358,13 @@ class Shown {
     const kept = (high) => Math.min((high * w) / canvas.clientWidth, 0.4 * h);
     if (this.bar) this.head = kept(taken(this.bar));
     if (this.row) this.room = kept((this.under = taken(this.row)));
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, slide: Boolean(this.slide), room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
     }
-    const pins = this.drawn.draw(state) ?? [];
+    this.slide?.begin(state);
+    const pins = (taking(this.slide, () => this.drawn.draw(state)) ?? []).filter((pin) => !this.#handed(pin, state));
     if (this.held) this.#beside();
     if (!this.drawn.lost) this.draws++;
     this.placed?.(); // what stands over the buttons, now that their height is known
@@ -384,6 +386,14 @@ class Shown {
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
     this.seen?.(canvas, pins, state); // while it is being recorded
+  }
+  /** Whether a slide writes this pin. */
+  #handed({ text, at: [x, y] }, { w, h }) {
+    return taking(this.slide, () => {
+      if (!taken(text)) return false;
+      if (Math.min(x, y, 1 - x, 1 - y) >= 0) word({ textAlign: "center", textBaseline: "middle", globalAlpha: 1 }, text, text, x * w, y * h);
+      return true;
+    });
   }
   destroy() {
     this.#gone.abort();
@@ -410,7 +420,8 @@ class Shown {
  *   scale      what a 1 of the demo stands for in them, one of `demo.units.scales` by its id
  *   as         { width: "fwhm" }: which convention its numbers are in, where books differ, which conventions.js explains
  *   yaw, pitch, above   where a picture that can be turned is seen from, in radians, and from straight above
- *   hands      false to leave pointers and keys alone
+ *   hands      false to leave pointers and keys alone, "things" to leave them alone but on what the picture itself lets a hand do
+ *   slide      what writes the picture's words in its place, for a slide: see words.js and deck.js. A picture that knows it is on a slide leaves out what a slide has of its own, such as a slider
  *   buttons    true for the demo's own buttons on the picture
  *   caption    true for a sentence under it that says what is going on
  *   sound      true to start with the sound on, for a demo that has any: it is heard from the reader's first press on the page. Without it

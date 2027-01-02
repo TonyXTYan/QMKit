@@ -3,6 +3,7 @@
 import { STORY, choice, define, range } from "./kit/define.js";
 import { SANS, SERIF, count, disc, glow, polyline, signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
+import { sizeOf, word } from "./kit/words.js";
 import { BELL, BellRun } from "./parts/sim.js";
 
 const FLIGHT = 0.55; // seconds a drawn pair takes to reach its detectors
@@ -139,9 +140,22 @@ export default define({
     ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],
     ["Missed spins", "If a test leaves out the pairs that were not seen whole, a model with fixed answers can cheat by choosing which ones are seen. This is the detection loophole. Counting every pair closes it, but then the detectors must see more than $2/(1 + \\sqrt{2})$, or 82.8%, of the spins (Garg and Mermin, Physical Review D 35, 3831, 1987)."],
   ],
+  slide: {
+    words: {
+      a: "$a$", a2: "$a'$", b: "$b$", b2: "$b'$", local: "local bound, 2", quantum: "quantum, $2\\sqrt2$",
+      S1: "1", S2: "2", S3: "3", S4: "4", n1: "10", n2: "100", n3: "1000", n4: "10\\,000",
+    },
+    steps: [
+      { time: 30, say: "After 30 pairs, $S$ is still mostly luck." },
+      { time: 5000, seconds: 5, say: "After 5000 it has settled at $2\\sqrt2$, well above the bound." },
+      { source: "local", say: "If a hidden direction fixes the answers at the source, it stays at 2 or below." },
+    ],
+    controls: { quality: { caption: "Quality of the entanglement, in \\%" } },
+    notes: "Drag an arm of a detector to turn it. The count then begins again at the new angles.",
+  },
 });
 
-function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
+function draw(c, { frame, params, t, theme, w, h, still, room, hands, slide, keep }) {
   const { n, history, S, sigmaS, latest } = frame;
   const { small, gutter, beam, dial, ends } = plan({ w, h });
   const middle = w / 2;
@@ -167,7 +181,7 @@ function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
       c.font = `italic 16px ${SERIF}`;
       c.textAlign = "center";
       c.fillStyle = on ? theme.strong : theme.soft;
-      c.fillText(["a", "a′", "b", "b′"][2 * side + k], x + dx * (dial + 13), beam + dy * (dial + 13));
+      word(c, name, ["a", "a′", "b", "b′"][2 * side + k], x + dx * (dial + 13), beam + dy * (dial + 13));
     });
     if (!arrived) return;
     const plus = side === 0 ? arrived.outcome < 2 : arrived.outcome % 2 === 0;
@@ -206,10 +220,11 @@ function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
   for (let d = 1; d <= decades; d++) {
     polyline(c, [[x(10 ** d), bottom], [x(10 ** d), bottom + 5]], theme.rule, 1);
     c.textAlign = d === decades ? "right" : "center";
-    c.fillText(count(10 ** d), x(10 ** d) + (d === decades ? 6 : 0), bottom + 16);
+    const last = d === decades ? 6 : 0;
+    word(c, `n${d}`, count(10 ** d), x(10 ** d) + last, bottom + 16, last ? { middle: x(10 ** d) + last - c.measureText(count(10 ** d)).width / 2 } : {});
   }
   c.textAlign = "right";
-  for (const S of [1, 2, 3, 4]) c.fillText(String(S), left - 8, y(S));
+  for (const S of [1, 2, 3, 4]) word(c, `S${S}`, String(S), left - 8, y(S));
   polyline(c, [[left, bottom], [right, bottom]], theme.rule, 1);
   c.fillStyle = theme.veil(0.05);
   c.fillRect(left, y(BELL.local), right - left, bottom - y(BELL.local));
@@ -218,9 +233,9 @@ function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
   c.textAlign = small ? "right" : "left";
   const tag = small ? right : right + 10;
   c.fillStyle = theme.ink;
-  c.fillText("local bound, 2", tag, y(BELL.local) + (small ? 12 : 0));
+  word(c, "local", "local bound, 2", tag, y(BELL.local) + (small ? 5.5 + 0.5 * sizeOf("local", 13) : 0));
   c.fillStyle = theme.soft;
-  c.fillText("quantum, 2√2", tag, y(BELL.quantum) - (small ? 10 : 0));
+  word(c, "quantum", "quantum, 2√2", tag, y(BELL.quantum) - (small ? 3.5 + (slide ? 0.75 : 0.5) * sizeOf("quantum", 13) : 0));
   const line = n > 10 ? [...history, [n, S, sigmaS]] : history;
   if (line.length < 2) return;
   c.beginPath();

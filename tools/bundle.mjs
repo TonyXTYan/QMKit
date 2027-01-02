@@ -2,6 +2,7 @@
 //
 //     node tools/bundle.mjs            writes dist/qmkit-demos.js and dist/qmkit.js
 //     node tools/bundle.mjs --check    fails if they are not what it would write
+//     node tools/bundle.mjs --slide bloch to/    writes the slide that a lab comes with, to/bloch.tex, and the script with that lab alone, to/qmkit-bloch.js. --slide all does every one
 //     node tools/bundle.mjs --one examples/texcast/revolutions/film.js to.js    makes one from another module, as for a deck's own component
 //     node tools/bundle.mjs --one ... to.js --rows rows-simd.wasm    puts the passes of js/fluid.js in Rust into it, which tools/build_wasm.sh makes. It works without them, only slower
 
@@ -40,6 +41,33 @@ if (one > 0) {
   mkdirSync(dirname(resolve(to)), { recursive: true });
   writeFileSync(resolve(to), text);
   console.log(`${to}: ${(text.length / 1024).toFixed(0)} KB`);
+  process.exit(0);
+}
+
+/** One lab as a script by itself, which a deck of one lab loads in a sixth of the time. */
+const alone = (name) => script("demos/alone.js", "QMKitSlide", `QMKit's lab "${name}" as one plain script, for a TeXCast deck: the component qmkit-${name}.`, {
+  root, by: "tools/bundle.mjs", licence, also: ["demos/kit/worker.js"],
+  swap: {
+    "demos/alone.js": `import lab from "./${name}.js";\nimport { know } from "./kit/known.js";\nimport { component } from "./kit/slide.js";\nknow(lab);\nif (typeof globalThis.TeXCast?.component === "function") TeXCast.component("qmkit-${name}", component(lab));\n`,
+    "demos/open.js": `import lab from "./${name}.js";\nexport const open = async () => lab;`,
+    "demos/kit/thread.js": THREAD, "demos/kit/later.js": LATER, "demos/parts/handoff-later.js": INSIDE,
+    "demos/kit/where.js": WHERE.replace(/^import.*$/gm, "").replace(/=> (glue|card)/g, "=> null"),
+  },
+});
+const slide = process.argv.indexOf("--slide");
+if (slide > 0) {
+  const [{ demos }, { placed }, { deckOf, slideOf }] = await Promise.all(["all", "kit/slide", "kit/deck"].map((file) => import(`../demos/${file}.js`)));
+  const [name, to] = process.argv.slice(slide + 1);
+  const some = demos.filter((lab) => lab.slide && (name === "all" || lab.name === name));
+  if (!some.length || !to) throw new Error(`say which lab and where to: --slide bloch to/. Those with a slide are ${demos.filter((lab) => lab.slide).map((lab) => lab.name).join(", ")}`);
+  mkdirSync(resolve(to), { recursive: true });
+  for (const lab of some) {
+    const file = `qmkit-${lab.name}.js`;
+    const text = alone(lab.name);
+    writeFileSync(resolve(to, file), text);
+    writeFileSync(resolve(to, `${lab.name}.tex`), deckOf(slideOf(lab, { kit: "qmkit", script: file, placed: placed(lab) }), { kit: "QMKit", title: lab.title }));
+    console.log(`${lab.name}.tex, ${file}: ${(text.length / 1024).toFixed(0)} KB`);
+  }
   process.exit(0);
 }
 

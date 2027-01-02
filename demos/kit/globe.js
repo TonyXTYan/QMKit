@@ -2,6 +2,7 @@
 
 import { css, phaseColour } from "./colour.js";
 import { SERIF, disc, pixels, polyline } from "./draw.js";
+import { word } from "./words.js";
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
@@ -38,14 +39,14 @@ export class Globe {
     this.circle(c, theme, (a) => [Math.cos(a), 0, Math.sin(a)]);
     this.circle(c, theme, (a) => [0, Math.cos(a), Math.sin(a)]);
   }
-  /** Letters just outside the ball: `[[text, point, how far out], …]`. */
+  /** Letters just outside the ball: `[[text, point, how far out, name], …]`. The name is for words.js, the text itself if left out. */
   letters(c, theme, list, size = 17) {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.font = `${size}px ${SERIF}`;
-    for (const [text, p, gap = 1.16] of list) {
+    for (const [text, p, gap = 1.16, name = text] of list) {
       c.fillStyle = this.near(p) ? theme.ink : theme.bar;
-      c.fillText(text, ...this.put(p.map((q) => q * gap)));
+      word(c, name, text, ...this.put(p.map((q) => q * gap)), { clear: this.near(p) ? 1 : 0.5 });
     }
   }
   /**

@@ -9189,11 +9189,49 @@ function softCloud(out, { width, height, atom, block, n, yaw, pitch, closer = 1,
 return { camera, project, softSurface, softCloud };
 })();
 
+// demos/kit/words.js
+const m_demos_kit_words_js = (() => {
+// The words in a picture, by name. On a page `word` writes them on the picture. A slide can take them instead: it gets the place of each, and
+// LaTeX sets it there. So a lab says once where a word goes, and its page and its slide agree. Nothing in here knows what a slide is.
+
+let taker = null;
+
+/**
+ * Draws with `f()` while `it` may take the words, and returns what `f` does. Without `it` they are written as ever.
+ *   it.has(name)   whether it takes that word
+ *   it.take(name, { text, x, y, align, line, clear })   here it is, in the points of the picture
+ *   it.size        how high its letters are, in the same points, to keep room for them
+ */
+function taking(it, f) {
+  const was = taker;
+  taker = it ?? null;
+  try {
+    return f();
+  } finally {
+    taker = was;
+  }
+}
+/** Whether the word called `name` is somebody else's to write now. */
+const taken = (name) => Boolean(taker?.has(name));
+/** The size to lay a word out by: `size`, or that of whoever writes it. */
+const sizeOf = (name, size) => (taken(name) ? taker.size : size);
+
+/**
+ * Writes `text` with the font, colour and alignment that `c` has, as fillText does. `clear`, from 0 to 1, is how clear it is, for a word whose colour says
+ * that it is further back. `middle` is where its middle is, for a word that starts at `x` only because of how long it is.
+ */
+function word(c, name, text, x, y, { clear = 1, middle = null } = {}) {
+  if (!taken(name)) return void c.fillText(text, x, y);
+  taker.take(name, { text, x: middle ?? x, y, align: middle === null ? c.textAlign : "center", line: c.textBaseline, clear: clear * c.globalAlpha });
+}
+return { taking, taken, sizeOf, word };
+})();
+
 // demos/kit/pictures.js
 const m_demos_kit_pictures_js = (() => {
 // The kinds of picture a demo can have. Each one draws on a canvas in a page and writes the same picture as SVG for a still, from
 // the same state: { frame, params, t, w, h, theme, angle, keep, still, room, ratio, coarse }. None of them knows where its canvas is. `room` is
-// how much of the height buttons take up at the bottom, `ratio` how many pixels go to a point, and `coarse` is true where a slow computer needs less to draw: see quality.js.
+// how much of the height buttons take up at the bottom, `slide` whether it is part of a slide, which has sliders of its own, `ratio` how many pixels go to a point, and `coarse` is true where a slow computer needs less to draw: see quality.js.
 
 const { Recorder, SANS, SERIF, pixels } = m_demos_kit_draw_js;
 const { glowing } = m_demos_kit_glow_js;
@@ -9201,6 +9239,7 @@ const { PlainSurface } = m_demos_kit_plain_js;
 const { softCloud, softSurface } = m_demos_kit_soft_js;
 const { Surface, camera, fit, project } = m_demos_kit_surface_js;
 const { Cloud, Fog } = m_demos_kit_volume_js;
+const { taking, word } = m_demos_kit_words_js;
 
 /*
  * What all of them may say about themselves:
@@ -9418,7 +9457,7 @@ function letter(c, pins, { w, h, theme }) {
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.fillStyle = theme.ink;
-  for (const { text, at: [x, y] } of pins) if (Math.min(x, y, 1 - x, 1 - y) >= 0) c.fillText(text, x * w, y * h);
+  for (const { text, at: [x, y] } of pins) if (Math.min(x, y, 1 - x, 1 - y) >= 0) word(c, text, text, x * w, y * h);
 }
 
 /**
@@ -9522,18 +9561,18 @@ class Turntable {
 
 /**
  * One of a demo's pictures as SVG text, drawn from a frame with no page and no graphics card. `width` and `height` are in points.
- * `yaw`, `pitch`, `above` and `closer` turn it as they do a live one.
+ * `yaw`, `pitch`, `above` and `closer` turn it as they do a live one, and `slide` takes its words as there.
  */
-function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0, closer = 1 }) {
+function draw(demo, { frame, params, t }, { picture = "stage", width = 640, height = 360, theme, yaw = null, pitch = null, above = 0, closer = 1, slide = null }) {
   const p = demo.pictures[picture];
   const c = new Recorder(`${demo.name}-`);
-  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true, room: 0, ratio: 1 };
+  const state = { frame, params, t, w: width, h: height, theme, keep: {}, still: true, slide: Boolean(slide), room: 0, ratio: 1 };
   if (p.home) {
     const table = Object.assign(new Turntable(p), { yaw, pitch, above, closer });
     state.home = p.home(width / height, state);
     state.angle = table.angles(state.home);
   }
-  p.still(c, state);
+  taking(slide, () => p.still(c, state));
   return c.svg(width, height, { title: p.label, paper: theme.paper });
 }
 return { LARGEST, within, canvas, surface, onFloor, letter, cloud, Turntable, draw };
@@ -13238,6 +13277,7 @@ const m_demos_bell_js = (() => {
 const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { SANS, SERIF, count, disc, glow, polyline, signed } = m_demos_kit_draw_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { sizeOf, word } = m_demos_kit_words_js;
 const { BELL, BellRun } = m_demos_parts_sim_js;
 
 const FLIGHT = 0.55; // seconds a drawn pair takes to reach its detectors
@@ -13374,9 +13414,22 @@ const it_ = define({
     ["The numbers", "The band is one standard error. Agreement is the mean product of the two answers. Quality below 100% mixes in pairs with random answers. A detector that reads some answers wrongly takes $S$ down in the same way, whatever the pairs share."],
     ["Missed spins", "If a test leaves out the pairs that were not seen whole, a model with fixed answers can cheat by choosing which ones are seen. This is the detection loophole. Counting every pair closes it, but then the detectors must see more than $2/(1 + \\sqrt{2})$, or 82.8%, of the spins (Garg and Mermin, Physical Review D 35, 3831, 1987)."],
   ],
+  slide: {
+    words: {
+      a: "$a$", a2: "$a'$", b: "$b$", b2: "$b'$", local: "local bound, 2", quantum: "quantum, $2\\sqrt2$",
+      S1: "1", S2: "2", S3: "3", S4: "4", n1: "10", n2: "100", n3: "1000", n4: "10\\,000",
+    },
+    steps: [
+      { time: 30, say: "After 30 pairs, $S$ is still mostly luck." },
+      { time: 5000, seconds: 5, say: "After 5000 it has settled at $2\\sqrt2$, well above the bound." },
+      { source: "local", say: "If a hidden direction fixes the answers at the source, it stays at 2 or below." },
+    ],
+    controls: { quality: { caption: "Quality of the entanglement, in \\%" } },
+    notes: "Drag an arm of a detector to turn it. The count then begins again at the new angles.",
+  },
 });
 
-function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
+function draw(c, { frame, params, t, theme, w, h, still, room, hands, slide, keep }) {
   const { n, history, S, sigmaS, latest } = frame;
   const { small, gutter, beam, dial, ends } = plan({ w, h });
   const middle = w / 2;
@@ -13402,7 +13455,7 @@ function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
       c.font = `italic 16px ${SERIF}`;
       c.textAlign = "center";
       c.fillStyle = on ? theme.strong : theme.soft;
-      c.fillText(["a", "a′", "b", "b′"][2 * side + k], x + dx * (dial + 13), beam + dy * (dial + 13));
+      word(c, name, ["a", "a′", "b", "b′"][2 * side + k], x + dx * (dial + 13), beam + dy * (dial + 13));
     });
     if (!arrived) return;
     const plus = side === 0 ? arrived.outcome < 2 : arrived.outcome % 2 === 0;
@@ -13441,10 +13494,11 @@ function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
   for (let d = 1; d <= decades; d++) {
     polyline(c, [[x(10 ** d), bottom], [x(10 ** d), bottom + 5]], theme.rule, 1);
     c.textAlign = d === decades ? "right" : "center";
-    c.fillText(count(10 ** d), x(10 ** d) + (d === decades ? 6 : 0), bottom + 16);
+    const last = d === decades ? 6 : 0;
+    word(c, `n${d}`, count(10 ** d), x(10 ** d) + last, bottom + 16, last ? { middle: x(10 ** d) + last - c.measureText(count(10 ** d)).width / 2 } : {});
   }
   c.textAlign = "right";
-  for (const S of [1, 2, 3, 4]) c.fillText(String(S), left - 8, y(S));
+  for (const S of [1, 2, 3, 4]) word(c, `S${S}`, String(S), left - 8, y(S));
   polyline(c, [[left, bottom], [right, bottom]], theme.rule, 1);
   c.fillStyle = theme.veil(0.05);
   c.fillRect(left, y(BELL.local), right - left, bottom - y(BELL.local));
@@ -13453,9 +13507,9 @@ function draw(c, { frame, params, t, theme, w, h, still, room, hands, keep }) {
   c.textAlign = small ? "right" : "left";
   const tag = small ? right : right + 10;
   c.fillStyle = theme.ink;
-  c.fillText("local bound, 2", tag, y(BELL.local) + (small ? 12 : 0));
+  word(c, "local", "local bound, 2", tag, y(BELL.local) + (small ? 5.5 + 0.5 * sizeOf("local", 13) : 0));
   c.fillStyle = theme.soft;
-  c.fillText("quantum, 2√2", tag, y(BELL.quantum) - (small ? 10 : 0));
+  word(c, "quantum", "quantum, 2√2", tag, y(BELL.quantum) - (small ? 3.5 + (slide ? 0.75 : 0.5) * sizeOf("quantum", 13) : 0));
   const line = n > 10 ? [...history, [n, S, sigmaS]] : history;
   if (line.length < 2) return;
   c.beginPath();
@@ -13901,6 +13955,7 @@ const m_demos_kit_globe_js = (() => {
 
 const { css, phaseColour } = m_demos_kit_colour_js;
 const { SERIF, disc, pixels, polyline } = m_demos_kit_draw_js;
+const { word } = m_demos_kit_words_js;
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const POLE = 0.02; // nearer the axis than this, there is no phase to speak of
@@ -13937,14 +13992,14 @@ class Globe {
     this.circle(c, theme, (a) => [Math.cos(a), 0, Math.sin(a)]);
     this.circle(c, theme, (a) => [0, Math.cos(a), Math.sin(a)]);
   }
-  /** Letters just outside the ball: `[[text, point, how far out], …]`. */
+  /** Letters just outside the ball: `[[text, point, how far out, name], …]`. The name is for words.js, the text itself if left out. */
   letters(c, theme, list, size = 17) {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.font = `${size}px ${SERIF}`;
-    for (const [text, p, gap = 1.16] of list) {
+    for (const [text, p, gap = 1.16, name = text] of list) {
       c.fillStyle = this.near(p) ? theme.ink : theme.bar;
-      c.fillText(text, ...this.put(p.map((q) => q * gap)));
+      word(c, name, text, ...this.put(p.map((q) => q * gap)), { clear: this.near(p) ? 1 : 0.5 });
     }
   }
   /**
@@ -14009,6 +14064,7 @@ const { STORY, choice, define, range } = m_demos_kit_define_js;
 const { count, disc, percent, polyline, signed } = m_demos_kit_draw_js;
 const { Globe } = m_demos_kit_globe_js;
 const { canvas } = m_demos_kit_pictures_js;
+const { sizeOf } = m_demos_kit_words_js;
 const { BLOCH, BlochRun, LASTS, fades, rabiCurve, rabiFading, ramseyCurve, ramseyFading, sequence } = m_demos_parts_sim_js;
 
 const SPAN = 1.5; // MHz of detuning either side in the Ramsey chart
@@ -14077,16 +14133,28 @@ const it_ = define({
     ["Units", "Frequencies are ordinary ones, not angular, and a microsecond takes about 2.2 seconds."],
     ["The dots", "Dots in the Ramsey chart are simulated measurements: 100 random outcomes each unless the advanced settings say otherwise, drawn from the computed probability."],
   ],
+  slide: {
+    words: { zero: "$|0\\rangle$", one: "$|1\\rangle$", x: "$x$", y: "$y$" },
+    at: { rabi: 1, detuning: 0 },
+    steps: [
+      { time: 0, say: "The state of one qubit is a point on a ball, and $|0\\rangle$ is at the top." },
+      { time: 0.5, seconds: 2, say: "A $\\pi$ pulse takes it to $|1\\rangle$: half a turn about $x$." },
+      { time: 3, detuning: 0.6, seconds: 5, say: "Off resonance the axis tilts, and the state never gets all the way down." },
+    ],
+    controls: { detuning: { caption: "Detuning in MHz" } },
+    notes: "Drag the ball to turn it. The slider tilts the axis of the drive.",
+  },
 });
 
 function draw(c, state) {
   const { frame: { v, trail, on, held }, params, angle, theme, w, h, keep, room } = state;
   // Buttons run under the ball, on a narrow screen in more than one row.
-  const [share, middle] = !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
+  const [share, middle] = state.slide ? [0.37, 0.5] : !room ? [0.42, 0.5] : w >= 620 ? [0.37, 0.475] : byHand(params) ? [0.26, 0.33] : [0.33, 0.43];
   const ball = new Globe(angle, [w / 2, h * middle], Math.min(w * 0.36, h * share));
   ball.skin(c, { theme, keep });
   ball.circles(c, theme);
-  ball.letters(c, theme, [["|0⟩", [0, 0, 1], 1.13], ["|1⟩", [0, 0, -1], 1.13], ["x", [1, 0, 0]], ["y", [0, 1, 0]]]);
+  const out = state.slide ? 1 + (13 + 0.5 * sizeOf("zero", 17)) / ball.radius : 1.13; // clear of the arrow's tip, which a step may leave there
+  ball.letters(c, theme, [["|0⟩", [0, 0, 1], out, "zero"], ["|1⟩", [0, 0, -1], out, "one"], ["x", [1, 0, 0], state.slide ? out : 1.16], ["y", [0, 1, 0], state.slide ? out : 1.16]]);
 
   // The axis the state turns about, which tilts while the drive is on.
   const omega = on ? params.rabi : 0;
@@ -17501,6 +17569,17 @@ const it_ = define({
     ["The picture", "Height is $\\pi\\hbar W$. $W$ is a real number, so its phase is 0 where it is positive and π where it is negative, and it takes those two colours. At the very middle it is the parity."],
     ["Units", "Lengths are in $x_0 = \\sqrt{\\hbar/m\\omega}$ and momenta in $\\hbar/x_0$, so the ground state is a round hill. Floor lines are 2 units apart. A turn is one period of the oscillator. Squeezing in dB is 10 $\\log_{10}$ of how much smaller the variance is than the ground state's."],
   ],
+  slide: {
+    words: { x: "$x$", p: "$p$" },
+    at: { alpha: 2.4, loss: 4 },
+    steps: [
+      { time: 0, say: "In two places at once: two hills, and ripples between them that dip below zero." },
+      { time: 2, seconds: 5, say: "A little energy leaks out. The hills hardly move, and the ripples fade." },
+      { time: 5, seconds: 5, say: "What is left is an ordinary either-or." },
+    ],
+    controls: { loss: { caption: "Energy lost each turn, in \\%" } },
+    notes: "Drag the picture to turn it. With no loss the ripples stay for ever.",
+  },
 });
 return { default: it_, startOf };
 })();
@@ -81239,6 +81318,7 @@ const { device, wake } = m_demos_kit_sound_js;
 const { DEFAULT, PLAIN, SERIF, calm, themeOf } = m_demos_kit_style_js;
 const { plain, write } = m_demos_kit_tex_js;
 const { Units } = m_demos_kit_units_js;
+const { taking, taken, word } = m_demos_kit_words_js;
 
 // :where() has no weight of its own, so any rule of the page's wins over these.
 const STYLE = `
@@ -81285,10 +81365,10 @@ class Shown {
   #gone = new AbortController();
   #pins = [];
   #size = "";
-  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false, closer = 1 }) {
+  constructor(view, element, name, { units = null, hands = true, notices = true, yaw = null, pitch = null, above = false, closer = 1, slide = null }) {
     const picture = view.demo.pictures[name];
     if (!picture) throw new RangeError(`lab ${view.demo.name}: its pictures are ${Object.keys(view.demo.pictures).join(", ")}, not "${name}"`);
-    Object.assign(this, { view, picture, units, hands, dirty: true, draws: 0, keep: {}, room: 0, head: 0, under: 0, fingers: new Map() });
+    Object.assign(this, { view, picture, units, hands, slide, dirty: true, draws: 0, keep: {}, room: 0, head: 0, under: 0, fingers: new Map() });
     this.style = make("style", "", element, STYLE);
     this.box = make("div", "qmkit-picture", element);
     this.canvas = make("canvas", "", this.box);
@@ -81376,7 +81456,7 @@ class Shown {
       });
       this.#keeps(() => held);
     }
-    if (!this.turns) return;
+    if (!this.turns || this.hands === "things") return;
     this.#two(on);
     canvas.tabIndex = 0;
     canvas.style.cursor = "grab";
@@ -81441,7 +81521,7 @@ class Shown {
     canvas.style.touchAction = "pan-y";
     const tell = (name, what) => {
       if (!hand[name] || !view.shown) return false;
-      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
+      const state = { ...view.shown, params: view.params, ...this.#points(), hands: this.hands, slide: Boolean(this.slide), room: this.room, head: this.head, angle: this.angle, keep: this.keep, floor: (x, y) => this.#floor(x, y) };
       const took = hand[name](what, state, view);
       if (took !== false) this.dirty = true;
       return ["loose", "held"].includes(took) ? took : took !== false;
@@ -81584,12 +81664,13 @@ class Shown {
     const kept = (high) => Math.min((high * w) / canvas.clientWidth, 0.4 * h);
     if (this.bar) this.head = kept(taken(this.bar));
     if (this.row) this.room = kept((this.under = taken(this.row)));
-    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
+    const state = { ...view.shown, w, h, theme: view.theme, keep: this.keep, still: false, hands: this.hands, slide: Boolean(this.slide), room: this.room, head: this.head, ratio: canvas.width / w, coarse: this.coarse };
     if (table) {
       state.home = picture.home(w / h, state);
       state.angle = this.angle = table.angles(state.home); // a hand is told the one that it sees
     }
-    const pins = this.drawn.draw(state) ?? [];
+    this.slide?.begin(state);
+    const pins = (taking(this.slide, () => this.drawn.draw(state)) ?? []).filter((pin) => !this.#handed(pin, state));
     if (this.held) this.#beside();
     if (!this.drawn.lost) this.draws++;
     this.placed?.(); // what stands over the buttons, now that their height is known
@@ -81611,6 +81692,14 @@ class Shown {
     });
     this.#pins.splice(pins.length).forEach((pin) => pin.remove());
     this.seen?.(canvas, pins, state); // while it is being recorded
+  }
+  /** Whether a slide writes this pin. */
+  #handed({ text, at: [x, y] }, { w, h }) {
+    return taking(this.slide, () => {
+      if (!taken(text)) return false;
+      if (Math.min(x, y, 1 - x, 1 - y) >= 0) word({ textAlign: "center", textBaseline: "middle", globalAlpha: 1 }, text, text, x * w, y * h);
+      return true;
+    });
   }
   destroy() {
     this.#gone.abort();
@@ -81637,7 +81726,8 @@ class Shown {
  *   scale      what a 1 of the demo stands for in them, one of `demo.units.scales` by its id
  *   as         { width: "fwhm" }: which convention its numbers are in, where books differ, which conventions.js explains
  *   yaw, pitch, above   where a picture that can be turned is seen from, in radians, and from straight above
- *   hands      false to leave pointers and keys alone
+ *   hands      false to leave pointers and keys alone, "things" to leave them alone but on what the picture itself lets a hand do
+ *   slide      what writes the picture's words in its place, for a slide: see words.js and deck.js. A picture that knows it is on a slide leaves out what a slide has of its own, such as a slider
  *   buttons    true for the demo's own buttons on the picture
  *   caption    true for a sentence under it that says what is going on
  *   sound      true to start with the sound on, for a demo that has any: it is heard from the reader's first press on the page. Without it
@@ -82595,6 +82685,164 @@ function still(demo, { params, time, seed = 1, theme = "light", ...rest } = {}) 
 return { stillTime, still };
 })();
 
+// demos/kit/deck.js
+const m_demos_kit_deck_js = (() => {
+// What makes a lab part of a slide rather than a page in a frame: its words go to LaTeX, its colours come from the deck, in dark mode too, and what a hand
+// sets on it the deck's own controls show. And the slide that a lab comes with, as LaTeX. All of it goes by what TeXCast offers every component
+// (docs/FIGURES.md and the head of tools/html/player.js there), so TeXCast knows nothing of labs, and no lab in here is known by name.
+
+const { defaults } = m_demos_kit_define_js;
+const { themes } = m_demos_kit_style_js;
+
+const LETTERS = 3.2; // millimetres that \footnotesize is high, the size that `slideOf` sets words in
+
+/** The places of a picture's words, for TeXCast's anchors(). `names` are those that the slide writes. */
+class Places {
+  #next = {};
+  constructor(names, points) {
+    Object.assign(this, { names: new Set(names), size: LETTERS * points, now: {} });
+  }
+  has(name) {
+    return this.names.has(name);
+  }
+  take(name, it) {
+    this.#next[name] = it;
+  }
+  /** A picture is about to be drawn, `w` by `h` points. What it leaves out of its words this time has no place. */
+  begin({ w, h }) {
+    Object.assign(this, { w, h, now: (this.#next = {}) });
+  }
+  /** Each place in millimetres from the lower left corner of a box, and how clear the word is: not at all where the picture has no such word now. */
+  within({ width, height }) {
+    return Object.fromEntries([...this.names].map((name) => {
+      const it = this.now[name];
+      return [name, it ? [(it.x / this.w) * width, (1 - it.y / this.h) * height, it.clear] : [width / 2, height / 2, 0]];
+    }));
+  }
+}
+
+const bytes = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const hex = (rgb) => `#${rgb.map((v) => Math.round(Math.min(Math.max(v, 0), 255)).toString(16).padStart(2, "0")).join("")}`;
+const colour = (v) => {
+  const text = `#${String(v).replace(/^#/, "")}`;
+  if (!/^#[0-9a-f]{6}$/i.test(text)) throw new RangeError(`paper and ink are six hex digits, as in paper=FFF8E7, not "${v}"`);
+  return text.toLowerCase();
+};
+/** What TeXCast's dark mode makes of a colour: turned over, with its hue kept. The same filter as in its player.css, by the numbers in the standard. */
+function turned(rgb) {
+  const [r, g, b] = rgb.map((v) => 255 - v);
+  const twice = 2 * (0.213 * r + 0.715 * g + 0.072 * b);
+  return [r, g, b].map((v) => Math.min(Math.max(twice - v, 0), 255));
+}
+const made = new Map();
+/** The style of a lab on a deck with this paper and ink, or the white one's where nothing is said, and the same in dark mode. */
+function style({ paper, ink }, dark = false) {
+  const base = dark ? themes.dark : themes.light;
+  if (paper === undefined && ink === undefined) return base;
+  const key = [paper, ink, dark].join();
+  if (made.has(key)) return made.get(key);
+  const as = (v, usual) => (v === undefined ? bytes(usual) : dark ? turned(bytes(colour(v))) : bytes(colour(v)));
+  const [sheet, strong] = [as(paper, base.paper), as(ink, base.ink)];
+  const mix = (s) => hex(strong.map((v, k) => v * (1 - s) + sheet[k] * s));
+  const { look, light, ground, veil, sheer, tone, name, called, ...rest } = base; // what style.js works out anew
+  const it = { ...rest, paper: hex(sheet), ink: mix(0), text: mix(0), strong: mix(0), soft: mix(0.3), bar: mix(0.45), mid: mix(0.5), rule: mix(0.55), line: mix(0.82), trough: mix(0.82), well: mix(0.95), panel: mix(0.95) };
+  made.set(key, it);
+  return it;
+}
+
+/** Whether TeXCast turns over the slide that `element` is on: in dark mode, unless the slide is to stay as it is. */
+const inverted = (element) => Boolean(globalThis.TeXCast?.dark?.on && !element.closest?.('[data-dark="keep"]'));
+/** The filter that undoes TeXCast's own over it. Greys come back exactly, and strong colours a little duller. */
+const BACK = "invert(1) hue-rotate(180deg)";
+
+/** Tells the deck what a hand has set on a component, so that its sliders, its next step and its presenter window go by it as if one of its own controls had. */
+function tellDeck(element, values) {
+  const deck = globalThis.TeXCast?.deck;
+  const slide = deck?.slides?.indexOf(element.closest?.(".slide")) ?? -1;
+  const id = element.dataset?.component;
+  if (slide < 0 || !id || !deck.setUser) return false;
+  const user = deck.user(slide);
+  deck.setUser(slide, { ...user, [id]: { ...user[id], ...values } });
+  dispatchEvent(new CustomEvent("texcast:param", { detail: { slide } }));
+  return true;
+}
+
+// --- the slide that a lab comes with --------------------------------------------------------------------------------------------
+const tidy = (v) => (typeof v === "number" ? String(+v.toPrecision(6)) : String(v));
+const list = (values) => Object.entries(values).map(([k, v]) => `${k}=${tidy(v)}`).join(",");
+const safe = (text) => (/[,=\]]/.test(text) ? `{${text}}` : text);
+const ANCHORS = { left: "west", start: "west", right: "east", end: "east", center: "" };
+const LINES = { alphabetic: "base", top: "north", hanging: "north", bottom: "south" };
+const anchorOf = ({ align, line }) => [LINES[line], ANCHORS[align]].filter(Boolean).join(" ") || "center";
+const places = (step) => Math.max(0, Math.min(6, -Math.floor(Math.log10(step) + 1e-9)));
+
+function control(demo, id, name, more, at) {
+  const { caption, ...given } = more;
+  const p = demo.params[name];
+  const label = caption ?? (typeof p.label === "function" ? p.label(at) : p.label);
+  const options = {
+    in: "figure", align: "south", width: 56, label: `{${label}}`, "label above": true,
+    ...(p.kind === "range" ? { min: p.min, max: p.max, by: p.step, digits: places(p.step), ...(p.log && { scale: "log" }) }
+      : { choices: `{${p.options.map(([v]) => v).join(",")}}`, labels: `{${p.options.map(([, words]) => safe(words)).join(",")}}` }),
+    text: `{${label.replaceAll("\\%", "percent").replace(/[$\\{}]/g, "")}}`, ...given,
+  };
+  return `  \\Control[${Object.entries(options).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => (v === true ? k : `${k}=${v}`)).join(",")}]{${id}}{${name}}`;
+}
+
+/**
+ * The slide of a lab as LaTeX, from `demo.slide`:
+ *   title      if not the lab's own
+ *   words      { name: "$x$" }: the picture's words that LaTeX sets, and how. \footnotesize, unless one says otherwise
+ *   at         { mode: "rabi", yaw: 20 }: what the slide starts with besides the lab's own settings
+ *   steps      [{ time: 2, mode: "ramsey", seconds: 3, say: "..." }, ...]: what each step moves, how long that takes, and its words in the column
+ *   controls   { detuning: { width: 40 } }: settings with a slider or buttons on the slide, and what is different from the usual about those
+ *   height     of the picture in millimetres, if not 56, or 50 over a control
+ *   notes      what to say, for the presenter
+ * `kit` is the name that the kit's components start with, `script` the file that has them, and `placed(values)` where the words are for some values of the component.
+ */
+function slideOf(demo, { kit, script, placed }) {
+  const { title = demo.title, words = {}, at = {}, steps = [{}], controls = {}, notes, ...more } = demo.slide;
+  const id = demo.name;
+  const own = Object.keys(controls).length > 0;
+  const box = { width: 88, height: more.height ?? (own ? 50 : 56) };
+  const moves = ({ seconds, say, ...values }) => values;
+  // A control needs its setting to be among those of the component, and one that only a later step named would count from the first.
+  const named = Object.keys(Object.assign({}, controls, ...steps.map(moves))).filter((name) => demo.params[name]);
+  const start = { look: "deck", ...Object.fromEntries(named.map((name) => [name, demo.params[name].value])), ...at, ...moves(steps[0]) };
+  const all = [];
+  for (const step of steps) all.push({ ...(all.at(-1) ?? start), ...moves(step) });
+  const found = Object.assign({}, ...all.map((values) => placed(values, box)).reverse());
+  const never = Object.keys(words).filter((name) => !found[name]);
+  if (never.length) throw new Error(`lab ${id}: its slide sets ${never.join(", ")}, which the picture doesn't have on any step`);
+  const switches = Object.keys(all.at(-1)).filter((name) => demo.params[name]?.kind === "choice" && new Set(all.map((v) => v[name])).size > 1);
+  const component = [
+    `in=figure,align=${own ? "north" : "center"},script=${script},width=${box.width},height=${box.height},id=${id}`,
+    `params={${list(start)}}`,
+    ...(switches.length ? [`types={${switches.map((name) => `${name}=switch`).join(",")}}`] : []),
+    ...steps.slice(1).flatMap((step, i) => (Object.keys(moves(step)).length ? [`at={${i + 2}}{${list(moves(step))}${step.seconds ? `,duration=${step.seconds}` : ""}}`] : [])),
+  ].join(",\n    ");
+  const said = steps.flatMap(({ say }, i) => (say ? [`    \\From{${i + 1}}{${say}}`] : []));
+  return [
+    `\\begin{tcslide}[${steps.length > 1 ? `steps=${steps.length},` : ""}name=${id}]{${title}}`,
+    `  \\Component[${component}]{${kit}-${id}}`,
+    ...Object.entries(words).map(([name, tex]) => `  \\Label[anchor=${anchorOf(found[name])}]{${id}}{${name}}{\\footnotesize ${tex}}`),
+    ...Object.entries(controls).map(([name, it]) => control(demo, id, name, it, { ...defaults(demo), ...start })),
+    ...(said.length ? [`  \\Column{\n${said.join("\n\n")}}`] : []),
+    ...(notes ? [`  \\Note{${notes}}`] : []),
+    "\\end{tcslide}",
+  ].join("\n");
+}
+/** The same as a file of its own, which TeXCast builds as it stands. */
+const deckOf = (slide, { kit, title, packages = [] }) => `% ${title}: a slide with a live lab in it, from ${kit}. Build it with TeXCast, github.com/TonyXTYan/TeXCast, or copy the slide into a deck of your own.
+\\documentclass[aspectratio=169]{beamer}
+\\usepackage[short]{texcast}
+${packages.map((name) => `\\usepackage{${name}}\n`).join("")}\\begin{document}
+${slide}
+\\end{document}
+`;
+return { Places, turned, style, inverted, BACK, tellDeck, slideOf, deckOf };
+})();
+
 // demos/kit/given.js
 const m_demos_kit_given_js = (() => {
 // Settings given as names and text: in the params of a TeXCast slide, or in the address of a page made for a frame. Both use the
@@ -82605,8 +82853,10 @@ const { renamed, settle } = m_demos_kit_define_js;
 const { themes } = m_demos_kit_style_js;
 const { systemsOf } = m_demos_kit_units_js;
 
+/** What only a slide gives: see texcast.js. */
+const SLIDE = ["points", "look", "paper", "ink"];
 /** What every demo can be given besides its own settings. */
-const OWN = ["time", "play", "seed", "theme", "picture", "points", "yaw", "pitch", "above", "closer", "sound", "units", "scale", "conventions", "wheel"];
+const OWN = ["time", "play", "seed", "theme", "picture", "yaw", "pitch", "above", "closer", "sound", "units", "scale", "conventions", "wheel", ...SLIDE];
 /** What else a page made for a frame can be told: whether each of these shows, and whether the picture stays at its `time`. `device` is said by theme=device. */
 const PARTS = ["buttons", "caption", "controls", "advanced", "link", "switches", "stay"];
 const yes = (v) => !["off", "false", "no", "0"].includes(String(v));
@@ -82642,7 +82892,7 @@ function split(demo, values, names = OWN) {
  */
 function read(demo, search) {
   const given = Object.fromEntries(new URLSearchParams(String(search).replaceAll(";", "&")));
-  const { params, own, number, angles } = split(demo, given, [...OWN.filter((name) => name !== "points"), ...PARTS]); // points are for a slide's millimetres
+  const { params, own, number, angles } = split(demo, given, [...OWN.filter((name) => !SLIDE.includes(name)), ...PARTS]);
   const wrong = [];
   const allowed = (name, ok, what) => {
     if (own[name] === undefined) return undefined;
@@ -82685,17 +82935,13 @@ function read(demo, search) {
 return { OWN, PARTS, yes, split, read };
 })();
 
-// demos/texcast.js
-const m_demos_texcast_js = (() => {
-// QMKit's demos as TeXCast components, qmkit-tunnelling and so on. In a slide:
-//
-//   \Component[in=figure,align=center,script=qmkit-demos.js,width=100,height=56,
-//     params={energy=4.5,height=6,time=0.2},at={2}{time=0.6,duration=5}]{qmkit-tunnelling}
-//
-// The params are the demo's own settings and a few that every demo has (OWN in kit/given.js). TeXCast moves them between steps, draws the demo
-// live in the player, and asks for the same picture as SVG for the PDF, which needs no browser.
+// demos/kit/slide.js
+const m_demos_kit_slide_js = (() => {
+// A lab as a TeXCast component: TeXCast moves its settings between steps, draws it live in the player, and asks for the same picture as SVG for the PDF.
+// With look=deck it is part of the slide: LaTeX sets its words, it has the deck's colours, also in dark mode, and what can be dragged on its page can be dragged here.
+// What that takes is in deck.js. This is all that a kit's texcast.js needs.
 
-const { demos } = m_demos_all_js;
+const { BACK, Places, inverted, style, tellDeck } = m_demos_kit_deck_js;
 const { settle } = m_demos_kit_define_js;
 const { split, yes } = m_demos_kit_given_js;
 const { mount } = m_demos_kit_mount_js;
@@ -82709,36 +82955,86 @@ function sort(demo, values) {
   const { params: given, own, number, angles } = split(demo, values);
   const params = settle(demo, given);
   if (!(demo.sound?.setting in given)) delete params[demo.sound?.setting]; // that is for `sound`
+  if (own.look !== undefined && !["deck", "own"].includes(own.look)) throw new RangeError(`lab ${demo.name}: look can be deck or own, not "${own.look}"`);
   return {
     params, own, time: number("time") ?? null, seed: number("seed") ?? 1, theme: own.theme ?? "light", picture: own.picture ?? "stage",
-    points: number("points") ?? POINTS, angles,
+    points: number("points") ?? POINTS, angles, deck: own.look === "deck",
   };
 }
+/** What takes the words of a picture to the slide, if the slide asks for that. */
+const placesOf = (demo, { deck, points }) => (deck ? new Places(Object.keys(demo.slide?.words ?? {}), points) : null);
+
+/** A still, and where its words are. */
+function drawn(demo, values, box) {
+  const it = sort(demo, values);
+  const { params, time, seed, picture, points, angles } = it;
+  const slide = placesOf(demo, it);
+  const size = { width: box.width * points, height: box.height * points };
+  slide?.begin({ w: size.width, h: size.height });
+  const svg = still(demo, { params, seed, theme: it.deck ? style(it.own) : it.theme, picture, ...angles, time: time ?? undefined, ...size, slide })
+    .replace(/ width="[^"]*" height="[^"]*"/, ` width="${box.width}mm" height="${box.height}mm"`);
+  return { svg, slide };
+}
+/** Where the words of a still are and how they stand there, by name: for the slide that comes with a lab. */
+const placed = (demo) => (values, box) => drawn(demo, values, box).slide.now;
 
 const component = (demo) => ({
-  svg(values, box) {
-    const { params, time, seed, theme, picture, points, angles } = sort(demo, values);
-    return still(demo, { params, seed, theme, picture, ...angles, time: time ?? undefined, width: box.width * points, height: box.height * points })
-      .replace(/ width="[^"]*" height="[^"]*"/, ` width="${box.width}mm" height="${box.height}mm"`);
-  },
+  svg: (values, box) => drawn(demo, values, box).svg,
+  anchors: (values, box) => drawn(demo, values, box).slide?.within(box) ?? {},
   mount(element, values, box) {
     let was = sort(demo, values);
+    let slide;
+    const dress = (it) => {
+      if (!it.deck) return it.theme;
+      const dark = inverted(element);
+      element.style.filter = dark ? BACK : "";
+      return style(it.own, dark);
+    };
     // On one level everywhere, since a deck may be filmed frame by frame, and then slow frames say nothing.
-    const start = (it) => mount(element, demo, {
-      params: it.params, time: it.time, seed: it.seed, theme: it.theme, picture: it.picture, units: box.width * it.points,
-      play: it.own.play === undefined ? undefined : yes(it.own.play), hands: false, notices: false, quality: "medium", sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
-    });
+    const start = (it) => {
+      slide = placesOf(demo, it);
+      const view = mount(element, demo, {
+        params: it.params, time: it.time, seed: it.seed, theme: dress(it), picture: it.picture, units: box.width * it.points, slide,
+        play: it.own.play === undefined ? undefined : yes(it.own.play), hands: it.deck && "things", notices: false, quality: "medium", sound: it.own.sound !== undefined && yes(it.own.sound), ...it.angles,
+      });
+      if (it.deck) view.on("frame", heard);
+      return view;
+    };
+    // What a hand does on the picture goes to the deck, as one of its own controls would say it, and comes back with the next update. A hand either sets
+    // something or goes to a time: a run that begins again because of a setting is on its way through other times too, and those are not the hand's.
+    let held = null;
+    const heard = () => {
+      if (view?.main.busy) held ??= was;
+      else if (!held || held.last) return;
+      else {
+        held = { ...held, last: true };
+        view.settled().then(() => (tell(), (held = null)));
+      }
+      tell();
+    };
+    const tell = () => {
+      if (view.gone || !held) return;
+      const names = Object.keys(was.params);
+      const changed = Object.fromEntries(names.filter((name) => view.params[name] !== was.params[name]).map((name) => [name, view.params[name]]));
+      if (!view.playing && view.t !== was.time && names.every((name) => view.params[name] === held.params[name])) changed.time = view.t;
+      if (!Object.keys(changed).length) return;
+      const { time = was.time, ...params } = changed;
+      was = { ...was, time, params: { ...was.params, ...params } };
+      tellDeck(element, changed);
+    };
     let view = start(was);
+    const turnOver = () => was.deck && (view.theme = dress(was));
+    globalThis.addEventListener?.("texcast:dark", turnOver);
     return {
       update(values) {
         const now = sort(demo, values);
         // Another seed or picture is another view, and so is an angle that is no longer given.
-        if (["seed", "picture", "points"].some((k) => now[k] !== was[k]) || Object.keys(was.angles).some((k) => !(k in now.angles))) {
+        if (["seed", "picture", "points", "deck"].some((k) => now[k] !== was[k]) || Object.keys(was.angles).some((k) => !(k in now.angles))) {
           view.destroy();
           view = start(now);
         } else {
           if (now.own.sound !== was.own.sound) view.sound = now.own.sound !== undefined && yes(now.own.sound);
-          if (now.theme !== was.theme) view.theme = now.theme;
+          if (now.theme !== was.theme || now.own.paper !== was.own.paper || now.own.ink !== was.own.ink) view.theme = dress(now);
           if (JSON.stringify(now.angles) !== JSON.stringify(was.angles)) view.look(now.angles);
           const moved = now.time !== was.time;
           if (moved && now.time !== null) view.pause();
@@ -82747,15 +83043,36 @@ const component = (demo) => ({
         }
         was = now;
       },
-      destroy: () => view.destroy(),
+      destroy() {
+        globalThis.removeEventListener?.("texcast:dark", turnOver);
+        view.destroy();
+      },
+      anchors: () => slide?.within(box) ?? {},
       // The player sends a drag on the figure here, as shares of its size, and does not step the deck.
-      ...(demo.pictures[was.picture]?.home && {
-        drag: ({ phase, dx, dy }) => phase === "move" && view.turn(-dx * element.clientWidth * 0.006, dy * element.clientHeight * 0.005),
+      ...((demo.pictures[was.picture]?.home || (was.deck && demo.pictures[was.picture]?.hand)) && {
+        drag: ({ phase, dx, dy }) => phase === "move" && !view.main.busy && view.turn(-dx * element.clientWidth * 0.006, dy * element.clientHeight * 0.005),
       }),
       get view() { return view; }, // for tests, and for a deck's own scripts
     };
   },
 });
+return { placed, component };
+})();
+
+// demos/texcast.js
+const m_demos_texcast_js = (() => {
+// QMKit's demos as TeXCast components, qmkit-tunnelling and so on. In a slide:
+//
+//   \Component[in=figure,align=center,script=qmkit-demos.js,width=100,height=56,
+//     params={energy=4.5,height=6,time=0.2},at={2}{time=0.6,duration=5}]{qmkit-tunnelling}
+//
+// The params are the demo's own settings and a few that every demo has (OWN in kit/given.js). TeXCast moves them between steps, draws the demo
+// live in the player, and asks for the same picture as SVG for the PDF, which needs no browser. How is in kit/slide.js.
+
+const { demos } = m_demos_all_js;
+const { component } = m_demos_kit_slide_js;
+
+
 
 /** Registers every demo with a TeXCast, the one on the page unless another is given. */
 function register(texcast = globalThis.TeXCast) {
