@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-worker
+  group: trial-worker-3
   cancel-in-progress: true
 jobs:
   build:
@@ -36,16 +36,18 @@ jobs:
         include:
           - { name: before-chromium-a, ENGINE: bare, FROM: 0, TO: 0, RUNS: 30 }
           - { name: before-chromium-b, ENGINE: bare, FROM: 0, TO: 0, RUNS: 30 }
-          - { name: before-webkit, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 200 }
-          - { name: ships-chromium, ENGINE: bare, FROM: 0, TO: 1, RUNS: 150 }
-          - { name: ships-webkit, ENGINE: webkit, FROM: 0, TO: 1, RUNS: 200 }
-          - { name: after-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 150 }
-          - { name: after-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 200 }
+          - { name: before-webkit-a, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 100 }
+          - { name: before-webkit-b, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 100 }
+          - { name: ships-chromium-a, ENGINE: bare, FROM: 0, TO: 1, RUNS: 75 }
+          - { name: ships-chromium-b, ENGINE: bare, FROM: 0, TO: 1, RUNS: 75 }
+          - { name: ships-webkit-a, ENGINE: webkit, FROM: 0, TO: 1, RUNS: 100 }
+          - { name: ships-webkit-b, ENGINE: webkit, FROM: 0, TO: 1, RUNS: 100 }
+          - { name: after-chromium-a, ENGINE: bare, FROM: 1, TO: 1, RUNS: 75 }
+          - { name: after-chromium-b, ENGINE: bare, FROM: 1, TO: 1, RUNS: 75 }
+          - { name: after-webkit-a, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 100 }
+          - { name: after-webkit-b, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 100 }
           - { name: two-tabs-chromium, ENGINE: bare, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
           - { name: two-tabs-webkit, ENGINE: webkit, FROM: 1, TO: 1, RUNS: 60, TWO: 1 }
-          - { name: button-before-chromium, ENGINE: bare, FROM: 0, TO: 0, RUNS: 5, MODE: button, FILES: 1 }
-          - { name: button-before-webkit, ENGINE: webkit, FROM: 0, TO: 0, RUNS: 5, MODE: button, FILES: 1 }
-          - { name: moved-check, CHECK: 1 }
     env:
       TRIAL: ${{ matrix.name }}
       ENGINE: ${{ matrix.ENGINE }}

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-const E = process.env, AT = "/QMKit/", N = +(E.RUNS ?? 40), FILES = +(E.FILES ?? 40), PAGE = +(E.PAGE ?? 150), LATE = +(E.LATE ?? 210), MODE = E.MODE ?? "lab", sites = E.SITES.split(",");
+const E = process.env, AT = "/QMKit/", N = +(E.RUNS ?? 40), FILES = +(E.FILES ?? 40), PAGE = +(E.PAGE ?? 400), LATE = +(E.LATE ?? 60), MODE = E.MODE ?? "lab", sites = E.SITES.split(",");
 const playwright = createRequire(join(resolve(E.PLAYWRIGHT_AT), "x.js"))("playwright");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".mp4": "video/mp4", ".woff2": "font/woff2" };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
