@@ -10,7 +10,7 @@ const playwright = createRequire(join(resolve(E.PLAYWRIGHT_AT), "x.js"))("playwr
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".webp": "image/webp", ".mp4": "video/mp4", ".woff2": "font/woff2" };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 let gen = 0, late = 0, log = [], t0 = 0, finish;
-const over = new Promise((done) => (finish = done)), all = [];
+const over = new Promise((done) => (finish = done)), runs = [];
 const page = `<!doctype html><title>race</title><script type="module">
 const wait = (ms) => new Promise((done) => setTimeout(done, ms)), say = (it) => fetch("/say", { method: "POST", body: JSON.stringify(it) }).then((r) => r.text());
 const N = ${N}, CHANGE = ${E.CHANGE !== "0"};
@@ -51,7 +51,7 @@ const server = createServer(async (ask, answer) => {
     const it = JSON.parse(text); answer.end("ok");
     if (it.gen) { gen = it.gen; late = it.late; log = []; t0 = Date.now(); return; }
     if (it.over) return finish();
-    all.push(it);
+    runs.push(it);
     console.log(`  ${it.took === null ? "HANGS" : "loads"} run ${it.run}: new worker's file ${it.late} ms late, old one gone at ${it.changed}, loaded at ${it.took}, ${JSON.stringify(it.seen)}${it.took === null ? ` later ${it.later}` : ""}`);
     if (it.log) { const files = log.filter((l) => !/fetch event/.test(l)); console.log(`      asked of the server: ${files.length}: ${files.slice(0, 8).join(" | ")}`); const ev = log.filter((l) => /fetch event/.test(l)); if (ev.length) console.log(`      events: ${ev.length}: ${ev.slice(0, 12).join(" | ")}`); }
     return;
@@ -81,6 +81,6 @@ if (E.ENGINE === "bare") {
 await Promise.race([over, wait(14 * 60e3)]);
 await stop();
 server.close();
-const mid = all.filter((it) => it.changed !== null);
-console.log(`RESULT ${E.TRIAL}: ${all.filter((it) => it.took === null).length} of ${all.length} hang, the worker changed in time in ${mid.length}`);
+const mid = runs.filter((it) => it.changed !== null);
+console.log(`RESULT ${E.TRIAL}: ${runs.filter((it) => it.took === null).length} of ${runs.length} hang, the worker changed in time in ${mid.length}`);
 process.exit(0);
