@@ -72,10 +72,10 @@ const trouble = [];
 async function moved(browser, { lowest, drawn, say }) {
   const from = Date.now(), old = `demo/${HAND}/`, now = LAB(HAND);
   const before = (text) => text.replace(/\blab\//g, "demo/").replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, mark) => v + [...mark].reverse().join(""));
-  let time = "before"; // then "moved", while the browser has not looked for the new worker yet, "since", and "away" for no network
+  let time = "before"; // then "since", and "away" for no network
   const { server: its, base: home } = await serve((path) => {
     if (time === "away") return null;
-    if (path === `${AT}sw.js` && time !== "since") return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
+    if (path === `${AT}sw.js` && time === "before") return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
     if (time !== "before") return { path };
     if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
@@ -87,13 +87,19 @@ async function moved(browser, { lowest, drawn, say }) {
   const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
   const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
   const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
-  /** Waits until the worker that the site has now is the one at work. The one from before stays until it has done what it was asked, such as the front page with all its pictures, and hears what a page sends until then. */
+  const workers = () => page.evaluate(async () => {
+    const { installing, waiting, active } = await navigator.serviceWorker.getRegistration();
+    return [installing, waiting, active].map((it) => it?.state ?? "none").join(", ");
+  });
+  /** The site has a new worker. It waits while a page of the site is open, because one that loads as the two change places can stay blank for half a minute. Once the last page is closed it takes over. */
   const renewed = async () => {
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); // after this the browser surely knows of the new one
-    await until(() => page.evaluate(async () => {
-      const { installing, waiting, active } = await navigator.serviceWorker.getRegistration();
-      return !installing && !waiting && active?.state === "activated";
-    }), "the new worker takes over", 45000);
+    await until(async () => (await workers()).startsWith("none, installed"), async () => `the new worker waits: ${await workers()}`);
+    await wait(1000);
+    assert.equal(await workers(), "none, installed, activated", "and goes on waiting while a page is open");
+    await page.goto("about:blank");
+    await go(now);
+    await until(async () => (await workers()) === "none, none, activated", async () => `the new worker takes over once the site was closed: ${await workers()}`, 45000);
   };
   const front = async () => {
     await go("");
@@ -109,14 +115,12 @@ async function moved(browser, { lowest, drawn, say }) {
     await keeps((all) => all.includes(""), "and the front page with it");
     assert.ok((await kept()).every((url) => !/^lab\//.test(url)), "nothing is at the new address yet");
 
-    time = "moved";
+    time = "since";
     await go(`${old}?from=before`);
     await until(() => at() === now, () => `the old address goes on to the new one: ${been.join(" ")}`);
     assert.ok(been.includes(`${now}?from=before`), `with its settings: ${been.join(" ")}`);
     await drawn(page);
-    time = "since"; // only now, since a worker that changes just as a page opens can leave it waiting for its files
-    await renewed();
-    await go(now); // the new worker has the page from here on
+    await renewed(); // the new worker has the page from here on
     await keeps((all) => all.includes(now), "the lab is kept at its new address");
     await keeps((all) => !all.some((url) => url.startsWith("demo/")), "and nothing is left at the old one");
 
