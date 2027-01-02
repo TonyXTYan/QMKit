@@ -83028,6 +83028,8 @@ const component = (demo) => ({
     return {
       update(values) {
         const now = sort(demo, values);
+        const same = (k) => JSON.stringify(now[k]) === JSON.stringify(was[k]);
+        if (now.time !== was.time || !same("params")) held = null; // the deck has moved on, so what a hand has set is over
         // Another seed or picture is another view, and so is an angle that is no longer given.
         if (["seed", "picture", "points", "deck"].some((k) => now[k] !== was[k]) || Object.keys(was.angles).some((k) => !(k in now.angles))) {
           view.destroy();
@@ -83035,10 +83037,10 @@ const component = (demo) => ({
         } else {
           if (now.own.sound !== was.own.sound) view.sound = now.own.sound !== undefined && yes(now.own.sound);
           if (now.theme !== was.theme || now.own.paper !== was.own.paper || now.own.ink !== was.own.ink) view.theme = dress(now);
-          if (JSON.stringify(now.angles) !== JSON.stringify(was.angles)) view.look(now.angles);
+          if (!same("angles")) view.look(now.angles);
           const moved = now.time !== was.time;
           if (moved && now.time !== null) view.pause();
-          if (moved || JSON.stringify(now.params) !== JSON.stringify(was.params)) view.set(now.params, { time: moved ? now.time : null });
+          if (moved || !same("params")) view.set(now.params, { time: moved ? now.time : null });
           if (now.time === null && (moved || now.own.play !== was.own.play)) (now.own.play === undefined ? !calm() : yes(now.own.play)) ? view.play() : view.pause();
         }
         was = now;
@@ -83088,7 +83090,9 @@ const m_demos_kit_advanced_js = (() => {
 
 const { controls, make, put, staying, typing } = m_demos_kit_controls_js;
 const { asText, conventionsOf, fromText, valid } = m_demos_kit_conventions_js;
+const { slideOf } = m_demos_kit_deck_js;
 const { choice, holds, usual } = m_demos_kit_define_js;
+const { placed } = m_demos_kit_slide_js;
 const { DEFAULT, themes } = m_demos_kit_style_js;
 const { letters } = m_demos_kit_tex_js;
 
@@ -83163,6 +83167,8 @@ function asPage(view) {
 function asSlide(view) {
   return `\\Component[in=figure,align=center,script=qmkit-demos.js,width=88,height=56,\n  params={${pairs(view).map((it) => it.join("=")).join(",")}}]{qmkit-${view.demo.name}}`;
 }
+/** The whole slide that a lab comes with, where it has one: steps, labels and controls. */
+const asReady = ({ demo }) => slideOf(demo, { kit: "qmkit", script: "qmkit-demos.js", placed: placed(demo) });
 /** Settings as one writes them on a slide, `energy=3, shape=double`, by name. */
 function parse(text) {
   const out = {};
@@ -83264,6 +83270,7 @@ function advanced(view, parent) {
     button(copies, "Copy as a frame", copy(asFrame));
     button(copies, "Copy as JavaScript", copy(asPage));
     button(copies, "Copy for a TeXCast slide", copy(asSlide));
+    if (demo.slide) button(copies, "Copy its ready TeXCast slide", copy(asReady));
 
     let [paces, before] = [[], null];
     return () => {
@@ -83290,7 +83297,7 @@ function advanced(view, parent) {
   if (own.some(([name, p]) => view.params[name] !== p.value)) it.open = true;
   return it;
 }
-return { SPEEDS, form, others, pairs, asLink, asFrame, asPage, asSlide, parse, part, advanced };
+return { SPEEDS, form, others, pairs, asLink, asFrame, asPage, asSlide, asReady, parse, part, advanced };
 })();
 
 // demos/kit/saving.js

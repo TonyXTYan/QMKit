@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { demos } from "../demos/all.js";
 
-/** Where a hand takes hold on a slide and where it lets go, as shares of the picture from its upper left corner, and the settings that this changes. Without an entry it turns the picture. */
+/** Where a hand takes hold on a slide and where it lets go, as shares of the picture from its upper left corner, and the settings that this changes. Without an entry it turns the picture, and with null there is nothing to take hold of. */
 const HANDS = {
   bell: { from: [0.131, 0.096], to: [0.21, 0.2], sets: ["a"] },
 };
@@ -103,7 +103,7 @@ async function play(browser, engine, lab, { width, height }) {
 
     // A hand on the picture.
     const picture = await page.locator(".slide .component").first().boundingBox();
-    const { from, to, sets } = HANDS[name] ?? { from: [0.5, 0.45], to: [0.6, 0.45] };
+    const { from, to, sets } = HANDS[name] ?? { from: [0.5, 0.45], to: [0.6, 0.45], sets: HANDS[name] === null ? [] : null };
     const at = ([x, y]) => [picture.x + x * picture.width, picture.y + y * picture.height];
     const before = await now();
     await page.mouse.move(...at(from));

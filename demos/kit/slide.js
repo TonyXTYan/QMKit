@@ -89,6 +89,8 @@ export const component = (demo) => ({
     return {
       update(values) {
         const now = sort(demo, values);
+        const same = (k) => JSON.stringify(now[k]) === JSON.stringify(was[k]);
+        if (now.time !== was.time || !same("params")) held = null; // the deck has moved on, so what a hand has set is over
         // Another seed or picture is another view, and so is an angle that is no longer given.
         if (["seed", "picture", "points", "deck"].some((k) => now[k] !== was[k]) || Object.keys(was.angles).some((k) => !(k in now.angles))) {
           view.destroy();
@@ -96,10 +98,10 @@ export const component = (demo) => ({
         } else {
           if (now.own.sound !== was.own.sound) view.sound = now.own.sound !== undefined && yes(now.own.sound);
           if (now.theme !== was.theme || now.own.paper !== was.own.paper || now.own.ink !== was.own.ink) view.theme = dress(now);
-          if (JSON.stringify(now.angles) !== JSON.stringify(was.angles)) view.look(now.angles);
+          if (!same("angles")) view.look(now.angles);
           const moved = now.time !== was.time;
           if (moved && now.time !== null) view.pause();
-          if (moved || JSON.stringify(now.params) !== JSON.stringify(was.params)) view.set(now.params, { time: moved ? now.time : null });
+          if (moved || !same("params")) view.set(now.params, { time: moved ? now.time : null });
           if (now.time === null && (moved || now.own.play !== was.own.play)) (now.own.play === undefined ? !calm() : yes(now.own.play)) ? view.play() : view.pause();
         }
         was = now;
