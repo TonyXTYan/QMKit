@@ -111,3 +111,31 @@ test("on a slide it turns over with dark mode by itself, and what a hand sets th
   dispatchEvent(new CustomEvent("texcast:dark")); // nobody listens any more
   delete globalThis.TeXCast;
 });
+
+test("a slide that leaves the deck's look in dark mode, or goes, leaves no turned colours behind", async () => {
+  const element = $("a"), back = "invert(1) hue-rotate(180deg)", bell = component(find("bell"));
+  const values = (look) => ({ look, time: 40, a: 0, source: "quantum" });
+  globalThis.TeXCast = { dark: { on: true }, deck: { slides: [$("s")], user: () => ({}), setUser() {} } };
+  for (const [own, turned] of [["", back], ["blur(1px)", `blur(1px) ${back}`]]) {
+    element.style.filter = own;
+    const it = bell.mount(element, values("deck"), box);
+    const seen = () => [element.style.filter, it.view.theme.light];
+    assert.deepEqual(seen(), [turned, false]);
+    it.update(values("own"));
+    assert.deepEqual(seen(), [own, true], "in its own look it is as without the deck's");
+    TeXCast.dark.on = false;
+    dispatchEvent(new CustomEvent("texcast:dark"));
+    TeXCast.dark.on = true;
+    dispatchEvent(new CustomEvent("texcast:dark"));
+    assert.deepEqual(seen(), [own, true], "and dark mode is not its matter");
+    it.update(values("deck"));
+    assert.deepEqual(seen(), [turned, false]);
+    it.destroy();
+    assert.equal(element.style.filter, own);
+    const next = bell.mount(element, values("own"), box); // another one in the same place
+    assert.deepEqual([element.style.filter, next.view.theme.light], [own, true]);
+    next.destroy();
+  }
+  element.style.filter = "";
+  delete globalThis.TeXCast;
+});
