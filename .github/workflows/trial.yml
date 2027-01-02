@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-5
+  group: trial-6
   cancel-in-progress: true
 jobs:
   trial:
@@ -17,12 +17,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: hang-a, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
-          - { name: hang-b, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
-          - { name: hang-c, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
-          - { name: hang-d, file: last, RUNS: 45, PAR: 3, SLOW: 1500 }
-          - { name: hang-e, file: last, RUNS: 45, PAR: 3, SLOW: 2500 }
-          - { name: hang-f, file: last, RUNS: 45, PAR: 3, SLOW: 800 }
+          - { name: bare, ENGINE: bare, RUNS: 80 }
+          - { name: bare-kept, ENGINE: bare, RUNS: 80, KEEP: 1 }
+          - { name: bare-events, ENGINE: bare, RUNS: 80, EVENTS: 1, KEEP: 1 }
+          - { name: bare-unchanged, ENGINE: bare, RUNS: 80, CHANGE: 0 }
+          - { name: playwright-chromium, ENGINE: chromium, RUNS: 80, KEEP: 1 }
+          - { name: playwright-webkit, ENGINE: webkit, RUNS: 80, KEEP: 1 }
     env:
       RUNS: ${{ matrix.RUNS }}
       PAR: ${{ matrix.PAR }}
@@ -31,6 +31,10 @@ jobs:
       STATES: ${{ matrix.STATES }}
       SWSLOW: ${{ matrix.SWSLOW }}
       BUTTON: ${{ matrix.BUTTON }}
+      ENGINE: ${{ matrix.ENGINE }}
+      KEEP: ${{ matrix.KEEP }}
+      EVENTS: ${{ matrix.EVENTS }}
+      CHANGE: ${{ matrix.CHANGE }}
       BURN: ${{ matrix.BURN }}
       BREAKS: ${{ matrix.BREAKS }}
       PROBES: ${{ matrix.PROBES }}
@@ -51,9 +55,4 @@ jobs:
           get || get || get
       - run: |
           export PLAYWRIGHT_AT="$RUNNER_TEMP/pw"
-          go() { node "tests/trial-$FILE.mjs" "$RUNNER_TEMP/site" "$RUNNER_TEMP/shots" || true; }
-          for i in $(seq 1 "${BURN:-0}"); do node -e 'for(;;);' & done
-          if [ -n "$BREAKS" ]; then for b in $BREAKS; do echo "== broken: $b"; BREAK=$b TRIAL="broken $b" go; done
-          elif [ -n "$PROBES" ]; then for b in $PROBES; do PROBE=$b go; done
-          else go; fi
-          [ -z "$BURN" ] || kill $(jobs -p)
+          node tests/race.mjs "$RUNNER_TEMP/site"
