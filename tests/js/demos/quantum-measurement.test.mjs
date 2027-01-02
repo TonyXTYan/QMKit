@@ -957,11 +957,13 @@ test("in a run of pulses that are read at once too, what is picked is for the pu
     const [run, by] = [0, 1].map(() => new Run(demo, start, { seed: 7 }));
     for (const one of [run, by]) one.seek(t);
     const sent = flight === "instant" ? Math.floor(t) : Math.ceil(t);
-    run.set(optimised(run.frame, run.params).settings);
+    const { settings } = optimised(run.frame, run.params);
+    run.set(settings);
     by.set({ tune: "best" });
     for (const one of [run, by]) one.seek(sent + 1);
     const [a, b] = [run, by].map(({ frame }) => frame.record);
     assert.equal(a[sent - 1].phase, TEN.phase, `${flight} ${t}: what was there stays`);
+    assert.equal(a[sent].phase, settings.phase, `${flight} ${t}: the next pulse gets it`);
     assert.deepEqual([a[sent].phase, a[sent].angle], [b[sent].phase, b[sent].angle], `${flight} ${t}`);
   }
 });
