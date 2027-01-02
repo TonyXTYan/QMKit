@@ -1,5 +1,6 @@
 // A lab opens in a frame while the site's worker changes: does it load? The harness page does everything itself and tells the server, so it needs no devtools.
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, mkdtempSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -53,6 +54,7 @@ const server = createServer(async (ask, answer) => {
     if (it.over) return finish();
     runs.push(it);
     console.log(`  ${it.took === null ? "HANGS" : "loads"} run ${it.run}: new worker's file ${it.late} ms late, old one gone at ${it.changed}, loaded at ${it.took}, ${JSON.stringify(it.seen)}${it.took === null ? ` later ${it.later}` : ""}`);
+    if (it.took > 3000) console.log("      SLOW");
     if (it.log) { const files = log.filter((l) => !/fetch event/.test(l)); console.log(`      asked of the server: ${files.length}: ${files.slice(0, 8).join(" | ")}`); const ev = log.filter((l) => /fetch event/.test(l)); if (ev.length) console.log(`      events: ${ev.length}: ${ev.slice(0, 12).join(" | ")}`); }
     return;
   }
@@ -64,7 +66,12 @@ const server = createServer(async (ask, answer) => {
   let all = readFileSync(file);
   if (path === `${AT}sw.js`) { await wait(late); all = `${all}\n// ${gen}\n${E.EVENTS ? `self.addEventListener("fetch", (e) => { fetch("/seen/${gen}/" + e.request.url.split("/").pop().split("?")[0]); });` : ""}`; }
   else if (/\.(js|css)$/.test(file)) await wait(J);
-  answer.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(all);
+  if (/\.(html|js|css|json)$/.test(file) && path !== `${AT}sw.js`) { // every iteration and every build has marks of its own
+    const turn = (m) => createHash("md5").update(m + gen).digest("hex").slice(0, 10);
+    all = all.toString().replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, m) => v + turn(m));
+    if (path.endsWith("files.json")) { const { marks, files } = JSON.parse(all); all = JSON.stringify({ marks: marks.map(turn), files: Object.fromEntries(Object.entries(files).map(([name, it]) => { const [sum, ...inner] = it.split(" "); return [name, [sum, ...inner.map(turn)].join(" ")]; })) }); }
+  }
+  answer.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "max-age=0" }).end(all);
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const at = `http://127.0.0.1:${server.address().port}/race.html`;
@@ -81,6 +88,8 @@ if (E.ENGINE === "bare") {
 await Promise.race([over, wait(14 * 60e3)]);
 await stop();
 server.close();
+const times = runs.map((it) => it.took ?? 12000).sort((a, b) => a - b);
+console.log(`  load times: median ${times[times.length >> 1]}, longest five ${times.slice(-5).join(", ")} ms`);
 const mid = runs.filter((it) => it.changed !== null);
 console.log(`RESULT ${E.TRIAL}: ${runs.filter((it) => it.took === null).length} of ${runs.length} hang, the worker changed in time in ${mid.length}`);
 process.exit(0);
