@@ -146,7 +146,7 @@ test("the deck hears of a hand that has let go before the picture has moved on, 
   const click = { down: (_, __, view) => (view.seek(20), true), up: () => true }; // and this goes to a time at once, and then nothing more comes
   const by = (hand) => ({ ...bell, pictures: { ...bell.pictures, stage: { ...bell.pictures.stage, hand } } });
   element.dataset.component = "one";
-  for (const [name, demo, values, setting] of [["a drag", bell, pair, "a"], ["a tap", by(tap), pair, "a"], ["a click", by(click), pair, "time"], ["a key", find("cooling-arcade"), { time: 0 }, "power"]]) {
+  for (const [name, demo, values, setting] of [["a drag", bell, pair, "a"], ["a tap", by(tap), pair, "a"], ["a click", by(click), pair, "time"], ["a key", find("cooling-arcade"), { time: 0 }, "power"], ["a finger on the time", find("carpet"), { time: 0.1 }, "time"]]) {
     let user = {}, it;
     const now = () => ({ look: "deck", ...values, ...user.one });
     globalThis.TeXCast = { dark: { on: false }, deck: { slides: [$("s")], user: () => user, setUser: (_, next) => ((user = next), it.update(now())) } };
@@ -154,7 +154,8 @@ test("the deck hears of a hand that has let go before the picture has moved on, 
     await it.view.settled();
     const { canvas } = it.view.main, at = () => (setting === "time" ? it.view.t : it.view.params[setting]), before = at(), r = canvas.getBoundingClientRect();
     const spot = (x, y) => ({ pointerId: 1, pointerType: "mouse", button: 0, clientX: r.left + x * r.width, clientY: r.top + y * r.height });
-    if (name !== "a key") {
+    if (name === "a finger on the time") canvas.fire("click", { ...spot(0.5, 0.5), pointerType: "touch" }); // as a tap comes
+    else if (name !== "a key") {
       canvas.fire("pointerdown", spot(0.131, 0.096));
       canvas.fire("pointermove", spot(0.21, 0.2));
       canvas.fire("pointerup", spot(0.21, 0.2)); // all before a frame
@@ -170,5 +171,39 @@ test("the deck hears of a hand that has let go before the picture has moved on, 
     assert.deepEqual([at(), user], [before, {}], `${name}: the next step takes it back`);
     it.destroy();
   }
+  delete globalThis.TeXCast;
+});
+
+test("what a hand still had to say is not said for a later view, after the slide has gone, or for a later hand", async () => {
+  const element = $("a"), slow = { ...find("bell"), heavy: true }, calls = []; // heavy: what is asked of it comes later, and a new view of it is at time 0 until then
+  const later = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+  let user = {}, it;
+  const values = (more) => ({ look: "deck", time: 40, a: 0, source: "quantum", ...user.one, ...more });
+  globalThis.TeXCast = { dark: { on: false }, deck: { slides: [$("s")], user: () => user, setUser: (_, next) => (calls.push(next.one), (user = next), it.update(values())) } };
+  element.dataset.component = "one";
+  const begin = async () => {
+    user = {};
+    calls.length = 0;
+    it = component(slow).mount(element, values(), box);
+    await it.view.settled();
+  };
+  for (const leave of [() => it.update(values({ look: "own" })), () => it.update(values({ points: 5 })), () => it.update(values({ time: 60 })), () => it.destroy()]) {
+    await begin();
+    it.view.seek(20);
+    leave();
+    await later();
+    assert.deepEqual([calls, user], [[], {}]);
+    it.destroy();
+  }
+  await begin();
+  it.view.set({ a: 30 });
+  it.view.seek(20); // before that has settled
+  await later();
+  assert.deepEqual(user.one, { a: 30, time: 20 }, "a setting, and then a time");
+  it.view.set({ a: 50 });
+  await later();
+  assert.deepEqual([user.one, it.view.t], [{ a: 50, time: 20 }, 20]);
+  assert.ok(calls.every((one) => one.time === undefined || one.time === 20), "no time that it was only on its way through");
+  it.destroy();
   delete globalThis.TeXCast;
 });
