@@ -931,7 +931,8 @@ test("Optimise gives the next pulse what the lab would pick by itself, and leave
     by.act("send");
     const [a, b] = [run, by].map(({ frame }) => frame.record[sent]);
     assert.equal(read(run), was, `${name}, once it has been sent`);
-    for (const it of ["phase", "angle", "reading", "spread", "guess"]) assert.ok(Object.is(a[it], b[it]) || abs(a[it] - b[it]) < 1e-9, `${name}: ${it}`);
+    assert.ok(!(abs(a.guess - b.guess) > 0.3 * b.noise), `${name}: ${a.guess} ± ${a.noise}, ${b.guess} ± ${b.noise}`); // about 0 or about the mean, where the two hardly differ
+    for (const it of ["phase", "angle", "reading", "spread"]) assert.ok(Object.is(a[it], b[it]) || abs(a[it] - b[it]) < 1e-9, `${name}: ${it}`);
     const again = { ...run.params, applies: "next" };
     assert.deepEqual([again.phase, again.angle], [settings.phase, settings.angle], "and the sliders stay there");
   }
@@ -948,6 +949,34 @@ test("a pulse on its way is waited for: what is picked then is for the atoms as 
   assert.deepEqual(optimised(on.frame, on.params), optimised(at.frame, at.params));
   on.seek(5);
   assert.match(unpicked(on.frame, on.params), /all of its pulses/);
+});
+
+test("in a run of pulses that are read at once too, what is picked is for the pulse that gets it", () => {
+  for (const flight of ["instant", "shown"]) for (const t of [1, 1.2, 1.5, 1.9, 2]) {
+    const start = { ...TEN, count: 30, amplitude: 3, sending: "train", train: 8, flight, applies: "next" };
+    const [run, by] = [0, 1].map(() => new Run(demo, start, { seed: 7 }));
+    for (const one of [run, by]) one.seek(t);
+    const sent = flight === "instant" ? Math.floor(t) : Math.ceil(t);
+    run.set(optimised(run.frame, run.params).settings);
+    by.set({ tune: "best" });
+    for (const one of [run, by]) one.seek(sent + 1);
+    const [a, b] = [run, by].map(({ frame }) => frame.record);
+    assert.equal(a[sent - 1].phase, TEN.phase, `${flight} ${t}: what was there stays`);
+    assert.deepEqual([a[sent].phase, a[sent].angle], [b[sent].phase, b[sent].angle], `${flight} ${t}`);
+  }
+});
+
+test("the bits that are said are those of the strength and the angle that are set", () => {
+  const P = new Float64Array(31);
+  P[0] = P[2] = 0.5;
+  for (const more of [{ coupling: "push", probe: "cat", sign: "odd", amplitude: 6 }, { coupling: "push", probe: "cat", amplitude: 6 }, { coupling: "push" }, {}, { probe: "cat", amplitude: 5 }, { probe: "squeezed", squeeze: -1 }]) {
+    const p = given({ count: 30, ...more });
+    const of = new Telling(lightOf(p));
+    for (const law of [P, chances(prepared(p))]) {
+      const { phase, angle, bits } = pickFor(of, law, p);
+      near(of.bits(law, { phase, angle: (angle * PI) / 180, push: p.coupling === "push" }), bits, 1e-12, JSON.stringify(more));
+    }
+  }
 });
 
 test("where there is nothing to pick the button says why", () => {
@@ -1025,6 +1054,16 @@ test("a detector that has been turned to follow the atoms has its straight line 
   const { about, guess, mean, noise } = estimate({ phase: 0.16, angle: 25 });
   near(about, 50 * cos((50 * PI) / 180), 1e-6);
   assert.ok(abs(guess - mean) < 4 * noise, `${guess} against ${mean}`);
+  // Strong pulses go round many times. The estimate has to stay on the branch that the atoms are on, picked by the lab or by the button
+  for (const by of ["lab", "button"]) for (let seed = 1; seed <= 6; seed++) {
+    const run = new Run(demo, { ...start, applies: "next", tune: by === "lab" ? "best" : "hand" }, { seed });
+    for (let i = 0; i < 5; i++) {
+      if (by === "button" && !unpicked(run.frame, run.params)) run.set(optimised(run.frame, run.params).settings);
+      run.act("send");
+      const { here } = run.frame;
+      assert.ok(abs(here.guess - here.before.mean) < 5 * max(here.width, here.noise), `${by} ${seed}, pulse ${i + 1}: ${here.guess} ± ${here.noise}, atoms at ${here.before.mean}`);
+    }
+  }
 });
 
 test("a pure state is written as a sum of Dicke states, with its phases, and a mixture is not", () => {

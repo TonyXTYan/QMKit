@@ -105,6 +105,8 @@ Here $`\alpha = 2`$, $`\varphi = 0.4`$ and the reading is $y = 1.9$. The straigh
 - **The line leaves the sine.** $`J_{\text{est}}`$ comes out too small by about $`\varphi^2m^3/6`$. For a coherent state that counts once it is as large as $`\sigma`$ for $`m \approx \sqrt N`$, two standard deviations out. As long as $`|\varphi m| < 90°`$ the sine itself can be turned round, $`m = \arcsin(y/\sqrt2\,\alpha)/\varphi`$.
 - **The sine comes down again.** Past $`90°`$, $m$ and $`\pi/\varphi - m`$ have the same mean reading, so one $y$ fits several $m$ and no formula can tell them apart. No split is that far round if $`\varphi N < \pi`$, and for a coherent state $`2\varphi\sqrt N < \pi/2`$ is enough in practice. A reading of $x$ as well would tell the two apart, but not values that differ by $`2\pi/\varphi`$. The thin curve on the map is the true mean, and the rings on it are all $m$ that the reading fits, faint where there are no atoms. The state does not go by the estimate, so it is right either way, and can be left in several places at once. In the preset "Too strong: the phase folds over" both halves of a NOON state have a mean of zero, and the reading says nothing about the well.
 
+The line touches the curve at $m = 0$ as long as that is the sensible place. Once the atoms are known to be on another branch of the curve, or the detector has been turned to where they are, the lab draws it through $`\langle J_z\rangle`$ instead, and $`J_{\text{est}}`$ goes by that line.
+
 ### Why repeated readings say less and less
 
 With $V$ for the variance of $`J_z`$ and Gaussian shapes, the noise of the light adds to that of the atoms:
@@ -228,7 +230,7 @@ for any detector whatever, since a reading cannot tell two states apart better t
 
 ### One pulse at a time
 
-**Optimise**, beside **Send a pulse**, makes the same choice once. It sets the two sliders to the strength and the angle that tell the most about $`P(J_z)`$ as the next pulse will find it, and sends nothing. The pulses before it stay as they were, so if a changed setting went over all pulses again, the button sets **A changed setting counts** to **From the next pulse**. Its key is O.
+**Optimise**, beside **Send a pulse**, makes the same choice once. It sets the two sliders to the strength and the angle that tell the most about $`P(J_z)`$ as the next pulse will find it, or about $`P(J_x)`$ if that is what the light reads, and sends nothing. The pulses before it stay as they were, so if a changed setting went over all pulses again, the button sets **A changed setting counts** to **From the next pulse**. Its key is O.
 
 Is this also the pulse whose readings match $`P(J_z)`$ the best, the ones that go with $J_z$ the closest? Take Gaussian $P(m)$ with the variance $V$, read where the sine is steepest, and $`u = \varphi^2V`$. The averages of $`m\sin\varphi m`$ and $`\sin^2\varphi m`$ over a Gaussian are $`\varphi Ve^{-u/2}`$ and $`(1 - e^{-2u})/2`$, so
 

@@ -25843,9 +25843,9 @@ class Telling {
   /** The strength up to `top` and the angle that tell the most, or nearly the most. Null where no pulse of this light tells anything. */
   best(P, { top, push = false }) {
     if (push) { // it does not fold over, so the stronger the better. Only light with fringes can look the same once it has been moved by one of them, which matters for atoms in a few places
-      const tried = Array.from({ length: PUSHES }, (_, i) => +((top * (i + 1)) / PUSHES).toPrecision(3)).map((phase) => ({ phase, angle: 90, bits: this.bits(P, { phase, angle: PI / 2, push }) }));
+      const tried = Array.from({ length: PUSHES }, (_, i) => (i + 1 < PUSHES ? +((top * (i + 1)) / PUSHES).toPrecision(3) : top)).map((phase) => ({ phase, angle: 90, bits: this.bits(P, { phase, angle: PI / 2, push }) }));
       const [most, strongest] = [tried.reduce((a, b) => (b.bits > a.bits ? b : a)), tried.at(-1)];
-      return most.bits < NONE ? null : strongest.bits > 0.99 * most.bits ? { ...strongest, phase: top } : most;
+      return most.bits < NONE ? null : strongest.bits > 0.99 * most.bits ? strongest : most;
     }
     const strengths = Array.from({ length: 48 }, (_, i) => top * (0.004 / top) ** (1 - i / 47));
     const tried = strengths.map((phase) => {
@@ -25859,8 +25859,8 @@ class Telling {
     const most = max(...tried.map(({ bits }) => bits));
     if (most < NONE) return null;
     let found = tried.find(({ bits }) => bits >= ENOUGH * most);
-    found = { ...found, phase: min(+found.phase.toPrecision(3), top) };
-    for (const off of [-10, -5, 0, 5, 10]) {
+    found = { ...found, phase: min(+found.phase.toPrecision(3), top), bits: -1 }; // told anew for the strength that is really set
+    for (const off of [0, -10, -5, 5, 10]) {
       const angle = (found.angle + off + 180) % 180;
       const bits = this.bits(P, { phase: found.phase, angle: (angle * PI) / 180 });
       if (bits > found.bits) found = { ...found, angle, bits };
@@ -26015,7 +26015,8 @@ class Pulses {
     const was = this.p;
     const single = p.sending !== "train";
     if (single && was.sending === "train") this.until = Math.ceil(this.t - 1e-9);
-    const next = Math.ceil(this.t - 1e-9); // the first pulse that has not left yet
+    const instant = p.flight === "instant";
+    const next = instant ? Math.floor(this.t + 1e-9) : Math.ceil(this.t - 1e-9); // the first pulse that has not left yet, or has not been read where all show at once
     if (p.applies !== "next" || !next || differ(p, was, ATOMS)) this.take(p);
     else {
       this.p = p;
@@ -26024,7 +26025,7 @@ class Pulses {
         const back = !differ(p, before.at(-1).p, [...LIGHT, ...MOTION, "coupling", "detector", "tune"]); // to what the last pulse had
         this.plan = [...before, { from: next, p }];
         this.#over(next);
-        this.ahead = !back && next < p.train ? [next, this.t - next + 1 >= 0.5 ? this.t : next] : null;
+        this.ahead = !back && next < p.train ? [next, !instant && this.t - next + 1 >= 0.5 ? this.t : next] : null;
       }
     }
     return true;
@@ -26106,13 +26107,17 @@ class Pulses {
     });
     const { axis, weak, counts } = meter;
     let line = weak && !counts && abs(weak.slope) > 1e-9 ? weak : null; // the straight line that a weak pulse goes by
-    let about = 0; // where it touches the curve of the mean reading: at m = 0, or where the atoms are if the detector has been turned to follow them, so that the curve is steeper there
+    let about = 0; // where it touches the curve of the mean reading: at m = 0, or where the atoms are
     if (weak && !counts && meter.calm) {
-      const there = weakly(meter.p, meter.light, meter.angle, was[axis].mean);
-      if (abs(there.slope) > max(abs(weak.slope) * (1 + 1e-6), 1e-9)) {
-        about = was[axis].mean;
+      const { mean } = was[axis];
+      const there = weakly(meter.p, meter.light, meter.angle, mean);
+      const [steep, flat] = [abs(there.slope), abs(weak.slope)];
+      const branch = (m) => (meter.p.coupling === "push" ? 0 : Math.floor((meter.p.phase * m - meter.angle) / PI)); // between two turning points of the curve
+      // A picked pulse is for where the atoms are. So is one whose detector has been turned so that the curve is steeper there, or that has gone so far round that they are on another branch of it.
+      if (steep > 1e-9 && (this.picked[i] || steep > flat * (1 + 1e-6) || (branch(mean) !== branch(0) && steep > flat / 2))) {
+        about = mean;
         line = { ...there, mean: there.mean - there.slope * about };
-      }
+      } else if (this.picked[i]) line = null;
     }
     let [sum, q, qq, mq, m] = [0, 0, 0, 0, 0];
     pulse.density.forEach((w, s) => {

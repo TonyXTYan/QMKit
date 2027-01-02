@@ -102,7 +102,8 @@ export class Pulses {
     const was = this.p;
     const single = p.sending !== "train";
     if (single && was.sending === "train") this.until = Math.ceil(this.t - 1e-9);
-    const next = Math.ceil(this.t - 1e-9); // the first pulse that has not left yet
+    const instant = p.flight === "instant";
+    const next = instant ? Math.floor(this.t + 1e-9) : Math.ceil(this.t - 1e-9); // the first pulse that has not left yet, or has not been read where all show at once
     if (p.applies !== "next" || !next || differ(p, was, ATOMS)) this.take(p);
     else {
       this.p = p;
@@ -111,7 +112,7 @@ export class Pulses {
         const back = !differ(p, before.at(-1).p, [...LIGHT, ...MOTION, "coupling", "detector", "tune"]); // to what the last pulse had
         this.plan = [...before, { from: next, p }];
         this.#over(next);
-        this.ahead = !back && next < p.train ? [next, this.t - next + 1 >= 0.5 ? this.t : next] : null;
+        this.ahead = !back && next < p.train ? [next, !instant && this.t - next + 1 >= 0.5 ? this.t : next] : null;
       }
     }
     return true;
@@ -193,13 +194,17 @@ export class Pulses {
     });
     const { axis, weak, counts } = meter;
     let line = weak && !counts && abs(weak.slope) > 1e-9 ? weak : null; // the straight line that a weak pulse goes by
-    let about = 0; // where it touches the curve of the mean reading: at m = 0, or where the atoms are if the detector has been turned to follow them, so that the curve is steeper there
+    let about = 0; // where it touches the curve of the mean reading: at m = 0, or where the atoms are
     if (weak && !counts && meter.calm) {
-      const there = weakly(meter.p, meter.light, meter.angle, was[axis].mean);
-      if (abs(there.slope) > max(abs(weak.slope) * (1 + 1e-6), 1e-9)) {
-        about = was[axis].mean;
+      const { mean } = was[axis];
+      const there = weakly(meter.p, meter.light, meter.angle, mean);
+      const [steep, flat] = [abs(there.slope), abs(weak.slope)];
+      const branch = (m) => (meter.p.coupling === "push" ? 0 : Math.floor((meter.p.phase * m - meter.angle) / PI)); // between two turning points of the curve
+      // A picked pulse is for where the atoms are. So is one whose detector has been turned so that the curve is steeper there, or that has gone so far round that they are on another branch of it.
+      if (steep > 1e-9 && (this.picked[i] || steep > flat * (1 + 1e-6) || (branch(mean) !== branch(0) && steep > flat / 2))) {
+        about = mean;
         line = { ...there, mean: there.mean - there.slope * about };
-      }
+      } else if (this.picked[i]) line = null;
     }
     let [sum, q, qq, mq, m] = [0, 0, 0, 0, 0];
     pulse.density.forEach((w, s) => {
