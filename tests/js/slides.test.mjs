@@ -139,3 +139,36 @@ test("a slide that leaves the deck's look in dark mode, or goes, leaves no turne
   element.style.filter = "";
   delete globalThis.TeXCast;
 });
+
+test("the deck hears of a hand that has let go before the picture has moved on, and of a key", async () => {
+  const element = $("a"), bell = find("bell"), pair = { time: 40, a: 0, source: "quantum" };
+  const tap = { down: () => true, up: (_, __, view) => (view.set({ a: 30 }), true) }; // it sets something only as it lets go
+  const click = { down: (_, __, view) => (view.seek(20), true), up: () => true }; // and this goes to a time at once, and then nothing more comes
+  const by = (hand) => ({ ...bell, pictures: { ...bell.pictures, stage: { ...bell.pictures.stage, hand } } });
+  element.dataset.component = "one";
+  for (const [name, demo, values, setting] of [["a drag", bell, pair, "a"], ["a tap", by(tap), pair, "a"], ["a click", by(click), pair, "time"], ["a key", find("cooling-arcade"), { time: 0 }, "power"]]) {
+    let user = {}, it;
+    const now = () => ({ look: "deck", ...values, ...user.one });
+    globalThis.TeXCast = { dark: { on: false }, deck: { slides: [$("s")], user: () => user, setUser: (_, next) => ((user = next), it.update(now())) } };
+    it = component(demo).mount(element, now(), box);
+    await it.view.settled();
+    const { canvas } = it.view.main, at = () => (setting === "time" ? it.view.t : it.view.params[setting]), before = at(), r = canvas.getBoundingClientRect();
+    const spot = (x, y) => ({ pointerId: 1, pointerType: "mouse", button: 0, clientX: r.left + x * r.width, clientY: r.top + y * r.height });
+    if (name !== "a key") {
+      canvas.fire("pointerdown", spot(0.131, 0.096));
+      canvas.fire("pointermove", spot(0.21, 0.2));
+      canvas.fire("pointerup", spot(0.21, 0.2)); // all before a frame
+    } else canvas.fire("keydown", { key: "w" });
+    await it.view.settled();
+    await pass(3);
+    assert.notEqual(at(), before, `${name}: the hand did something`);
+    assert.equal(user.one?.[setting], at(), `${name}: and the deck knows`);
+    user = {};
+    it.update(now());
+    await it.view.settled();
+    await pass(3);
+    assert.deepEqual([at(), user], [before, {}], `${name}: the next step takes it back`);
+    it.destroy();
+  }
+  delete globalThis.TeXCast;
+});
