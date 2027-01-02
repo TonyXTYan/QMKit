@@ -1,12 +1,12 @@
 import sys
-s = open("tests/trial-base-%s.mjs" % ("2" if sys.argv[1] == "last" else "1")).read()
+s = open("tests/trial-base-%s.mjs" % ("3" if sys.argv[1] == "last" else "1")).read()
 def sub(a, b):
     global s
     assert s.count(a) == 1, (s.count(a), a)
     s = s.replace(a, b)
 sub("createServer((ask, answer) => {\n    const it = as(", "createServer(async (ask, answer) => {\n    const it = as(")
 sub("    const { path, whole, change } = it;\n", "    const { path, whole, change } = it;\n    if (it.slow) await wait(it.slow);\n    if (it.none) return answer.writeHead(404).end();\n")
-sub('    if (time === "since") return { path };\n', '''    if (time === "since") {
+site = '''    if (time === "since") {
       const E = process.env, slow = /lab\\/thumbs\\/.*webp$/.test(path) ? +(E.SLOW ?? 0) : 0;
       if (path === `${AT}sw.js`) return { path, change: (text) => {
         const cut = (a, b) => { if (!text.includes(a)) throw new Error(`nothing to break: ${a}`); return text.replace(a, b); };
@@ -25,7 +25,10 @@ sub('    if (time === "since") return { path };\n', '''    if (time === "since")
       } };
       return { path, slow };
     }
-''')
+'''
+if sys.argv[1] == "last":
+    sub('    if (time !== "before") return { path };\n', site.replace('if (time === "since") {', 'if (time !== "before") {'))
+else: sub('    if (time === "since") return { path };\n', site)
 sub("async function moved(browser, {", "async function moved(browser, { n = 0,")
 sub('whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };', 'whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); if (e.data?.keep) fetch(SCOPE + "said/old/" + Date.now()); });` };')
 sub('  const { server: its, base: home } = await serve((path) => {\n', '  const diary = [], t0 = Date.now(), note = (w) => diary.push(`${((Date.now() - t0) / 1000).toFixed(2)} ${w}`);\n  const { server: its, base: home } = await serve((path) => {\n    if (path.includes("said/")) { note(`${path.split("/").at(-2)} worker hears keep`); return { path, none: true }; }\n    if (path.endsWith("sw.js") || path.endsWith("bloch/")) note(`asked for ${path.slice(AT.length)} ${time}`);\n')
@@ -35,7 +38,8 @@ state = '''page.evaluate(async () => { const { installing, waiting, active } = a
 if sys.argv[1] == "old": sub("    await renewed();\n", "")
 sub("    await go(now); // the new worker", f"    const at1 = await {state};\n    if (process.env.STATES) console.log(`  run ${{n}}: at the second visit ${{at1}}`);\n    await go(now); // the new worker")
 sub('''and nothing is left at the old one");\n''', f'''and nothing is left at the old one");\n''')
-sub('''    time = "since";\n    await go(`${old}?from=before`);''', f'''    time = "since";
+first = "moved" if sys.argv[1] == "last" else "since"
+sub(f'''    time = "{first}";\n    await go(`${{old}}?from=before`);''', f'''    time = "since";
     if (process.env.PROBE) {{
       await go("");
       await wait(+process.env.PROBE);

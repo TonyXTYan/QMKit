@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-8
+  group: trial-9
   cancel-in-progress: true
 jobs:
   trial:
@@ -17,12 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: bare-a, ENGINE: bare, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150 }
-          - { name: bare-b, ENGINE: bare, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 150, FILES: 40, PAGE: 100 }
-          - { name: bare-c, ENGINE: bare, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 5, PAGE: 80 }
-          - { name: bare-new, ENGINE: bare, RUNS: 200, LONGER: 30000, LATE: 80, FILES: 40, PAGE: 120 }
-          - { name: playwright-chromium, ENGINE: chromium, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150 }
-          - { name: webkit, ENGINE: webkit, RUNS: 200, LONGER: 30000, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150 }
+          - { name: last-very-slow-a, file: last, RUNS: 48, PAR: 3, SLOW: 1500 }
+          - { name: last-very-slow-b, file: last, RUNS: 48, PAR: 3, SLOW: 1500 }
+          - { name: last-very-slow-c, file: last, RUNS: 48, PAR: 3, SLOW: 1500 }
+          - { name: last-slow, file: last, RUNS: 50, PAR: 3, SLOW: 500 }
+          - { name: last-plain, file: last, RUNS: 50, PAR: 1, SLOW: 0 }
+          - { name: last-load, file: last, RUNS: 60, PAR: 4, SLOW: 0, BURN: 4 }
+          - { name: last-broken, file: last, RUNS: 2, PAR: 2, SLOW: 0, BREAKS: plain-worker old-stays never-takes-over no-way-on-offline lab-script-gone no-forwarding }
+          - { name: gentle-bare, ENGINE: bare, RUNS: 120, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150, GENTLE: 1 }
+          - { name: gentle-webkit, ENGINE: webkit, RUNS: 200, KEEP: 1, LATE: 60, FILES: 40, PAGE: 150, GENTLE: 1 }
     env:
       RUNS: ${{ matrix.RUNS }}
       PAR: ${{ matrix.PAR }}
@@ -34,6 +37,7 @@ jobs:
       ENGINE: ${{ matrix.ENGINE }}
       LATE: ${{ matrix.LATE }}
       FILES: ${{ matrix.FILES }}
+      GENTLE: ${{ matrix.GENTLE }}
       PAGE: ${{ matrix.PAGE }}
       LONGER: ${{ matrix.LONGER }}
       KEEP: ${{ matrix.KEEP }}
@@ -59,4 +63,9 @@ jobs:
           get || get || get
       - run: |
           export PLAYWRIGHT_AT="$RUNNER_TEMP/pw"
-          node tests/race.mjs "$RUNNER_TEMP/site"
+          if [ -n "$ENGINE" ]; then node tests/race.mjs "$RUNNER_TEMP/site"; exit; fi
+          go() { node "tests/trial-$FILE.mjs" "$RUNNER_TEMP/site" "$RUNNER_TEMP/shots" || true; }
+          for i in $(seq 1 "${BURN:-0}"); do node -e 'for(;;);' & done
+          if [ -n "$BREAKS" ]; then for b in $BREAKS; do echo "== broken: $b"; BREAK=$b TRIAL="broken $b" go; done
+          else go; fi
+          [ -z "$BURN" ] || kill $(jobs -p)

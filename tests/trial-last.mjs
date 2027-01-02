@@ -74,14 +74,15 @@ const trouble = [];
 async function moved(browser, { n = 0, lowest, drawn, say }) {
   const from = Date.now(), old = `demo/${HAND}/`, now = LAB(HAND);
   const before = (text) => text.replace(/\blab\//g, "demo/").replace(/([?&]v=)([0-9a-f]{10})\b/g, (_, v, mark) => v + [...mark].reverse().join(""));
-  let time = "before"; // then "since", and "away" for no network
+  let time = "before"; // then "moved", while the browser has not looked for the new worker yet, "since", and "away" for no network
   const diary = [], t0 = Date.now(), note = (w) => diary.push(`${((Date.now() - t0) / 1000).toFixed(2)} ${w}`);
   const { server: its, base: home } = await serve((path) => {
     if (path.includes("said/")) { note(`${path.split("/").at(-2)} worker hears keep`); return { path, none: true }; }
     if (time === "since" && /thumbs|files.json/.test(path)) note(`server is asked for ${path.slice(AT.length)}`);
     if (path.endsWith("sw.js") || path.endsWith("bloch/")) note(`asked for ${path.slice(AT.length)} ${time}`);
     if (time === "away") return null;
-    if (time === "since") {
+    if (path === `${AT}sw.js` && time !== "since") return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); if (e.data?.keep) fetch(SCOPE + "said/old/" + Date.now()); });` };
+    if (time !== "before") {
       const E = process.env, slow = /lab\/thumbs\/.*webp$/.test(path) ? +(E.SLOW ?? 0) : 0;
       if (path === `${AT}sw.js`) return { path, change: (text) => {
         const cut = (a, b) => { if (!text.includes(a)) throw new Error(`nothing to break: ${a}`); return text.replace(a, b); };
@@ -101,7 +102,6 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
       } };
       return { path, slow };
     }
-    if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); if (e.data?.keep) fetch(SCOPE + "said/old/" + Date.now()); });` };
     if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
   });
@@ -115,8 +115,7 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
   const at = () => page.url().replace(home, "").replace(/[?#].*$/, "");
   const go = async (path) => { been.length = 0; await page.goto(home + path, { waitUntil: "load" }); };
   const keeps = (is, words) => until(async () => is(await kept().catch(() => [])), async () => `${words}: ${(await kept()).join(" ")}`, 45000);
-  /** Waits until the worker that the site has now is the one at work. Until the one from before has done what it was asked, such as the front page with all its pictures, it stays and hears what a page
-   *  sends, and what comes just as they change places may reach neither. */
+  /** Waits until the worker that the site has now is the one at work. The one from before stays until it has done what it was asked, such as the front page with all its pictures, and hears what a page sends until then. */
   const renewed = async () => {
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); }); // after this the browser surely knows of the new one
     await until(() => page.evaluate(async () => {
@@ -162,6 +161,7 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
     await until(() => at() === now, () => `the old address goes on to the new one: ${been.join(" ")}`);
     assert.ok(been.includes(`${now}?from=before`), `with its settings: ${been.join(" ")}`);
     await drawn(page);
+    time = "since"; // only now, since a worker that changes just as a page opens can leave it waiting for its files
     await renewed();
     const at1 = await page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); const who = (it) => it ? new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => done(`${data} ${it.state}`); it.postMessage({ who: 1 }, [c.port2]); setTimeout(() => done(`? ${it.state}`), 2000); }) : "-"; return `installing ${installing?.state ?? "-"}, waiting ${waiting?.state ?? "-"}, active ${await who(active)}`; });
     if (process.env.STATES) console.log(`  run ${n}: at the second visit ${at1}`);

@@ -37,6 +37,14 @@ for (let i = 1; i <= N; i++) {
   await Promise.race([loaded, wait(12000)]);
   let seen = "";
   try { const d = frame.contentDocument, its = frame.contentWindow.performance.getEntriesByType("resource"); seen = { state: d.readyState, canvas: !!d.querySelector(".demo canvas"), came: its.length, by: frame.contentWindow.navigator.serviceWorker.controller?.state }; } catch (e) { seen = String(e); }
+  if (${!!E.GENTLE} && took !== null) { // what offline.js would do once the page is there
+    await wait(300);
+    const next = reg.installing ?? reg.waiting;
+    for (let n = 0; next && next.state === "installing" && n < 500; n++) await wait(10);
+    next?.postMessage({ take: 1 });
+    for (let n = 0; next && next.state !== "activated" && n < 500; n++) await wait(10);
+    seen.next = next?.state;
+  }
   let later = null;
   if (took === null) { await wait(${+(E.LONGER ?? 0)}); later = took; }
   await say({ run: i, late, took, changed, seen, later, log: took === null });
@@ -64,7 +72,7 @@ const server = createServer(async (ask, answer) => {
   if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!file || !existsSync(file)) return answer.writeHead(404).end();
   let all = readFileSync(file);
-  if (path === `${AT}sw.js`) { await wait(late); all = `${all}\n// ${gen}\n${E.EVENTS ? `self.addEventListener("fetch", (e) => { fetch("/seen/${gen}/" + e.request.url.split("/").pop().split("?")[0]); });` : ""}`; }
+  if (path === `${AT}sw.js`) { await wait(late); all = all.toString(); if (E.GENTLE) { const was = 'self.addEventListener("install", () => self.skipWaiting());'; if (!all.includes(was)) throw new Error("no skipWaiting"); all = all.replace(was, 'self.addEventListener("message", ({ data }) => { if (data?.take) self.skipWaiting(); });'); } all = `${all}\n// ${gen}\n${E.EVENTS ? `self.addEventListener("fetch", (e) => { fetch("/seen/${gen}/" + e.request.url.split("/").pop().split("?")[0]); });` : ""}`; }
   else if (/\.(js|css)$/.test(file)) await wait(J);
   else if (gen % 2 && path === `${AT}lab/bloch/`) await wait(+(E.PAGE ?? 0));
   if (/\.(html|js|css|json)$/.test(file) && path !== `${AT}sw.js`) { // every iteration and every build has marks of its own
@@ -92,5 +100,6 @@ server.close();
 const times = runs.map((it) => it.took ?? 12000).sort((a, b) => a - b);
 console.log(`  load times: median ${times[times.length >> 1]}, longest five ${times.slice(-5).join(", ")} ms`);
 const mid = runs.filter((it) => it.changed !== null);
-console.log(`RESULT ${E.TRIAL}: ${runs.filter((it) => it.took === null).length} of ${runs.length} hang, the worker changed in time in ${mid.length}`);
+if (E.GENTLE) console.log(`  took over after the page had loaded: ${runs.filter((it) => it.seen.next === "activated").length}`);
+console.log(`RESULT ${E.TRIAL}: over 3 s ${runs.filter((it) => (it.took ?? 12000) > 3000).length}, ${runs.filter((it) => it.took === null).length} of ${runs.length} hang, the worker changed in time in ${mid.length}`);
 process.exit(0);
