@@ -85,13 +85,14 @@ async function moved(browser, { n = 0, lowest, drawn, say }) {
         if (E.BREAK === "old-stays") return cut("await (await open()).delete(it);", "");
         if (E.BREAK === "never-takes-over") return cut("self.skipWaiting()", "0");
         if (E.BREAK === "no-way-on-offline") return cut("if (to && (await kept(to))) return Response.redirect(to);", "");
-        return text;
+        return `${text}
+self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("new"); });`;
       } };
       if (E.BREAK === "lab-script-gone" && path === `${AT}lab/bloch.js`) return { path, none: true };
       if (E.BREAK === "no-forwarding" && path.startsWith(`${AT}demo/bloch/`)) return { path, none: true };
       return { path, slow };
     }
-    if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url)) };
+    if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); });` };
     if (path === `${AT}files.json`) return { path: `${AT}not-yet` }; // it had no list of sums
     return { path: path.replace(`${AT}demo/`, `${AT}lab/`), change: before };
   });
@@ -128,7 +129,7 @@ async function moved(browser, { n = 0, lowest, drawn, say }) {
     if (process.env.PROBE) {
       await go("");
       await wait(+process.env.PROBE);
-      const s1 = await page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); return [installing, waiting, active].map((it) => it?.state ?? "-").join("/"); });
+      const s1 = await page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); const who = (it) => it ? new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => done(`${data} ${it.state}`); it.postMessage({ who: 1 }, [c.port2]); setTimeout(() => done(`? ${it.state}`), 2000); }) : "-"; return `installing ${installing?.state ?? "-"}, waiting ${waiting?.state ?? "-"}, active ${await who(active)}`; });
       await renewed();
       const words = () => page.evaluate(() => { const b = document.querySelector(".kits .keep"); return `${b.hidden ? "hidden" : b.disabled ? "greyed" : "ready"} | ${document.querySelector(".kits .kept").textContent}`; });
       const all = [`at ${process.env.PROBE} ms ${s1}`, `before: ${await words()}`];
@@ -148,10 +149,10 @@ async function moved(browser, { n = 0, lowest, drawn, say }) {
     await drawn(page);
     await keeps((all) => all.includes(now), "the lab is kept at its new address");
     await renewed();
-    const at1 = await page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); return [installing, waiting, active].map((it) => it?.state ?? "-").join("/"); });
+    const at1 = await page.evaluate(async () => { const { installing, waiting, active } = await navigator.serviceWorker.getRegistration(); const who = (it) => it ? new Promise((done) => { const c = new MessageChannel(); c.port1.onmessage = ({ data }) => done(`${data} ${it.state}`); it.postMessage({ who: 1 }, [c.port2]); setTimeout(() => done(`? ${it.state}`), 2000); }) : "-"; return `installing ${installing?.state ?? "-"}, waiting ${waiting?.state ?? "-"}, active ${await who(active)}`; });
+    if (process.env.STATES) console.log(`  run ${n}: at the second visit ${at1}`);
     await go(now); // the new worker has the page from here on
     await keeps((all) => all.includes(now) && !all.some((url) => url.startsWith("demo/")), "and nothing is left at the old one");
-    if (process.env.STATES) console.log(`  run ${n}: installing/waiting/active at the second visit ${at1}`);
 
     time = "away";
     await go(now);
@@ -194,7 +195,8 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     const { marks, files } = JSON.parse(text);
     return JSON.stringify({ marks: marks.map(back), files: Object.fromEntries(Object.entries(files).map(([name, it]) => [name, it.replace(/ (.+)/, (_, mark) => ` ${back(mark)}`)])) });
   };
-  const its = createServer((ask, answer) => {
+  const its = createServer(async (ask, answer) => {
+    if (ask.url.endsWith('sw.js')) await wait(+(process.env.SWSLOW ?? 0));
     let file = join(site, decodeURIComponent(new URL(ask.url, "http://x").pathname).slice(AT.length));
     if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
     if (!existsSync(file)) return answer.writeHead(404).end();
@@ -223,7 +225,8 @@ async function lasts(engine, browser, options, { lowest, drawn, say }) {
     const page = await where.newPage();
     page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
     await page.goto(home, { waitUntil: "load" });
-    await wait(2500); // by then the worker is there
+    await wait(2500);
+    if (where === context) await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 45000 });
     const films = await page.evaluate(async () => {
       const seen = new Set();
       for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
@@ -360,6 +363,7 @@ await Promise.all(SCREENS.map(async ([engine, screen, options]) => {
     assert.ok(await page.locator("#labs .card").count() >= demos.length);
     await reached(page);
   });
+  if (process.env.SWSLOW) { await lasts(engine, browser, options, { lowest, drawn, say: (it) => say(it.split("\n").map((x) => x.slice(0, 300)).join("\n")) }); return browser.close(); }
   if (engine !== "chromium") return browser.close();
   {
     const runs = +(process.env.RUNS ?? 1), par = +(process.env.PAR ?? 1);

@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial
+  group: trial-2
   cancel-in-progress: true
 jobs:
   trial:
@@ -17,19 +17,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-slow, file: old, RUNS: 8, PAR: 2, SLOW: 500, HEAL: 1, STATES: 1 }
-          - { name: old-load, file: old, RUNS: 40, PAR: 4, SLOW: 0, BURN: 4, HEAL: 1 }
-          - { name: new-slow, file: new, RUNS: 30, PAR: 2, SLOW: 500, STATES: 1 }
-          - { name: new-plain, file: new, RUNS: 50, PAR: 1, SLOW: 0 }
-          - { name: new-load, file: new, RUNS: 60, PAR: 4, SLOW: 0, BURN: 4 }
-          - { name: new-broken, file: new, RUNS: 2, PAR: 2, SLOW: 0, BREAKS: plain-worker old-stays never-takes-over no-way-on-offline lab-script-gone no-forwarding }
-          - { name: button, file: new, RUNS: 2, PAR: 1, SLOW: 0, PROBES: 1600 2500 }
+          - { name: old-states, file: old, RUNS: 4, PAR: 2, SLOW: 500, STATES: 1, HEAL: 1 }
+          - { name: new-very-slow, file: new, RUNS: 12, PAR: 3, SLOW: 1500, STATES: 1 }
+          - { name: lasts-old, file: old, SWSLOW: 4000 }
+          - { name: lasts-new, file: new, SWSLOW: 4000 }
     env:
       RUNS: ${{ matrix.RUNS }}
       PAR: ${{ matrix.PAR }}
       SLOW: ${{ matrix.SLOW }}
       HEAL: ${{ matrix.HEAL }}
       STATES: ${{ matrix.STATES }}
+      SWSLOW: ${{ matrix.SWSLOW }}
       BURN: ${{ matrix.BURN }}
       BREAKS: ${{ matrix.BREAKS }}
       PROBES: ${{ matrix.PROBES }}
