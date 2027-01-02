@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: trial-2
+  group: trial-3
   cancel-in-progress: true
 jobs:
   trial:
@@ -17,10 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: old-states, file: old, RUNS: 4, PAR: 2, SLOW: 500, STATES: 1, HEAL: 1 }
-          - { name: new-very-slow, file: new, RUNS: 12, PAR: 3, SLOW: 1500, STATES: 1 }
-          - { name: lasts-old, file: old, SWSLOW: 4000 }
-          - { name: lasts-new, file: new, SWSLOW: 4000 }
+          - { name: button-as-it-is, file: new, RUNS: 4, PAR: 2, PROBES: 2500 }
+          - { name: button-mended, file: new, RUNS: 6, PAR: 2, PROBES: 2500, BUTTON: 1 }
     env:
       RUNS: ${{ matrix.RUNS }}
       PAR: ${{ matrix.PAR }}
@@ -28,6 +26,7 @@ jobs:
       HEAL: ${{ matrix.HEAL }}
       STATES: ${{ matrix.STATES }}
       SWSLOW: ${{ matrix.SWSLOW }}
+      BUTTON: ${{ matrix.BUTTON }}
       BURN: ${{ matrix.BURN }}
       BREAKS: ${{ matrix.BREAKS }}
       PROBES: ${{ matrix.PROBES }}

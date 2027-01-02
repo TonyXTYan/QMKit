@@ -90,6 +90,11 @@ self.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessag
       } };
       if (E.BREAK === "lab-script-gone" && path === `${AT}lab/bloch.js`) return { path, none: true };
       if (E.BREAK === "no-forwarding" && path.startsWith(`${AT}demo/bloch/`)) return { path, none: true };
+      if (E.BUTTON && path === AT) return { path, change: (text) => {
+        const from = "const worker = (await navigator.serviceWorker.ready).active;";
+        if (!text.includes(from)) throw new Error("nothing to mend");
+        return text.replace(from, "const its = await navigator.serviceWorker.ready;").replaceAll("worker.postMessage(", "its.active.postMessage(");
+      } };
       return { path, slow };
     }
     if (path === `${AT}sw.js`) return { path, whole: readFileSync(new URL("../tools/pages/worker.js", import.meta.url), "utf8") + `\nself.addEventListener("message", (e) => { if (e.data?.who) e.ports[0].postMessage("old"); });` };

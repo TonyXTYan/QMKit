@@ -18,6 +18,11 @@ sub('    if (time === "since") return { path };\n', '''    if (time === "since")
       } };
       if (E.BREAK === "lab-script-gone" && path === `${AT}lab/bloch.js`) return { path, none: true };
       if (E.BREAK === "no-forwarding" && path.startsWith(`${AT}demo/bloch/`)) return { path, none: true };
+      if (E.BUTTON && path === AT) return { path, change: (text) => {
+        const from = "const worker = (await navigator.serviceWorker.ready).active;";
+        if (!text.includes(from)) throw new Error("nothing to mend");
+        return text.replace(from, "const its = await navigator.serviceWorker.ready;").replaceAll("worker.postMessage(", "its.active.postMessage(");
+      } };
       return { path, slow };
     }
 ''')
