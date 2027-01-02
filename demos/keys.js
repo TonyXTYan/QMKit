@@ -33,11 +33,12 @@ export function keys(view, section, side) {
   const line = row?.classList.contains("qmkit-tools") ? null : row;
   const play = section.querySelector(".qmkit-play");
   const again = line?.querySelectorAll("button")[1];
+  const more = [...(line?.querySelectorAll("button[aria-keyshortcuts]") ?? [])].map((b) => [b, b.getAttribute("aria-keyshortcuts").toLowerCase()]); // those that the lab gives a key
   const mains = [...(line?.querySelectorAll(".qmkit-main") ?? [])];
   const main = () => mains.find((b) => !b.hidden);
   const bar = (name) => document.querySelector(`.labbar .${name}`);
   const own = () => view.main.picture.hand?.keys ?? {};
-  for (const [b, key] of [[play, "P"], [again, "R"], ...mains.map((it) => [it, "Space"])]) {
+  for (const [b, key] of [[play, "P"], [again, "R"], ...mains.map((it) => [it, "Space"]), ...more.map(([it, key]) => [it, key.toUpperCase()])]) {
     b?.setAttribute("aria-keyshortcuts", key);
     if (b) b.title = `Key: ${key}`;
   }
@@ -61,7 +62,7 @@ export function keys(view, section, side) {
       }
       return e.preventDefault(); // it has no use for the key now, and the page must not scroll
     }
-    const b = { " ": main() ?? play, p: play, r: again, ...(nowhere && { s: bar("side"), f: bar("full") }) }[key];
+    const b = { ...Object.fromEntries(more.map(([it, key]) => [key, it])), " ": main() ?? play, p: play, r: again, ...(nowhere && { s: bar("side"), f: bar("full") }) }[key];
     if (!b || b.hidden) return;
     e.preventDefault();
     swallow = key === " ";
@@ -82,6 +83,7 @@ export function keys(view, section, side) {
     const { canvas, picture, turns } = view.main;
     const all = {
       " ": main()?.textContent ?? "Pause or play", p: "Pause or play", ...(again && { r: again.textContent }),
+      ...Object.fromEntries(more.filter(([it]) => !it.hidden).map(([it, key]) => [key, it.textContent])),
       ...(bar("side") && { s: "Hide or show the settings" }), ...(bar("full") && { f: "Full screen, or back" }),
       ...its, ...(turns && picture.closer && { "+": "Closer, or further away" }),
     };

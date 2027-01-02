@@ -20,7 +20,23 @@ const differ = (a, b, names) => names.some((name) => a[name] !== b[name]);
 /** The settings that hold for a stretch of the run. */
 const usedIn = (p) => Object.fromEntries([...LIGHT, ...MOTION, "coupling", "detector", "interaction", "rate", "efficiency"].map((name) => [name, p[name]]));
 /** Whether the lab picks strength and angle of each pulse. It needs light that is turned or pushed, and a quadrature that is read. */
-export const tuned = (p) => p.tune === "best" && p.coupling !== "swap" && p.detector === "quadrature";
+export const tuned = (p) => p.tune === "best" && pickable(p);
+const pickable = (p) => p.coupling !== "swap" && p.detector === "quadrature";
+/** The pulse that is picked for atoms with the chances P, of light that a `Telling` knows: one place, so that the lab, its chart and its button agree. */
+export const pickFor = (telling, P, p) => telling.best(P, { top: strongest(p), push: p.coupling === "push" });
+/** Why there is nothing to pick for the next pulse, in words, or null where there is. */
+export function unpicked({ finds }, p) {
+  if (p.coupling === "swap") return "An exchange changes the split that it reads, so there is no best strength and angle to pick here.";
+  if (p.detector !== "quadrature") return "Optimise picks the angle of a quadrature. Set Read to A quadrature first.";
+  if (tuned(p)) return "The lab already picks both before every pulse. Set Strength and angle of each pulse to As set first.";
+  if (!finds) return "This run has had all of its pulses. Start again, or allow more under Detector.";
+  return max(...finds) > 1 - 1e-9 ? "The atoms are at one split already, so no pulse can tell anything new." : null;
+}
+/** The settings that give the next pulse the strength and the angle that tell the most, or null where no pulse of this light tells anything. What has been sent stays as it is. */
+export function optimised({ finds, sent, record }, p) {
+  const best = pickFor(new Telling(lightOf(p)), finds, p);
+  return best && { settings: { phase: best.phase, angle: best.angle, ...((sent || record.length) && { applies: "next" }) }, bits: best.bits };
+}
 /** One state as it is, a mixture as a list. */
 const startOf = (p) => {
   const all = prepared(p);
@@ -87,7 +103,7 @@ export class Pulses {
     const single = p.sending !== "train";
     if (single && was.sending === "train") this.until = Math.ceil(this.t - 1e-9);
     const next = Math.ceil(this.t - 1e-9); // the first pulse that has not left yet
-    if (p.applies !== "next" || was.applies !== "next" || !next || differ(p, was, ATOMS)) this.take(p);
+    if (p.applies !== "next" || !next || differ(p, was, ATOMS)) this.take(p);
     else {
       this.p = p;
       if (differ(p, was, [...LIGHT, ...MOTION, "coupling", "detector", "tune"])) {
@@ -117,7 +133,7 @@ export class Pulses {
     const name = LIGHT.filter((one) => !["phase", "angle", "shift"].includes(one)).map((one) => p[one]).join();
     if (this.telling?.name !== name) this.telling = { name, of: new Telling(lightOf(p)) };
     const v = this.before[k];
-    const best = this.telling.of.best(chances(p.coupling === "across" ? toX(v) : v), { top: strongest(p), push: p.coupling === "push" });
+    const best = pickFor(this.telling.of, chances(p.coupling === "across" ? toX(v) : v), p);
     const { phase, angle } = best ?? this.picked[k - 1] ?? p; // once everything is known no pulse is better than another, and they go on as the last one
     this.picked[k] = { ...p, phase, angle };
   }
@@ -177,10 +193,13 @@ export class Pulses {
     });
     const { axis, weak, counts } = meter;
     let line = weak && !counts && abs(weak.slope) > 1e-9 ? weak : null; // the straight line that a weak pulse goes by
-    const about = this.picked[i] && meter.calm ? was[axis].mean : 0; // where it touches the true mean
-    if (about) {
-      const there = weakly(meter.p, meter.light, meter.angle, about);
-      line = abs(there.slope) > 1e-9 ? { ...there, mean: there.mean - there.slope * about } : null;
+    let about = 0; // where it touches the curve of the mean reading: at m = 0, or where the atoms are if the detector has been turned to follow them, so that the curve is steeper there
+    if (weak && !counts && meter.calm) {
+      const there = weakly(meter.p, meter.light, meter.angle, was[axis].mean);
+      if (abs(there.slope) > max(abs(weak.slope) * (1 + 1e-6), 1e-9)) {
+        about = was[axis].mean;
+        line = { ...there, mean: there.mean - there.slope * about };
+      }
     }
     let [sum, q, qq, mq, m] = [0, 0, 0, 0, 0];
     pulse.density.forEach((w, s) => {
@@ -244,7 +263,8 @@ export class Pulses {
         dicke: [before, coupled, after], law: chances(pulse.state),
       };
     }
-    if (read && !this.kept.next && k + 1 < p.train) {
+    const sent = t > 1e-9 && !ahead;
+    if (sent && !this.kept.next && k + 1 < p.train) {
       const { of } = this.at(k + 1);
       this.kept.next = { ...this.record[k + 1], bits: of.meter.calm ? toldBy(of.both, of.density.length) : NaN, law: chances(of.state) }; // as that pulse finds the atoms, after they have moved
     }
@@ -255,7 +275,7 @@ export class Pulses {
     const paths = this.paths.slice(0, k + 1).map((path) => path && path.map((v) => (v[axis === "x" ? 0 : 2] * p.count) / 2));
     const fits = this.#fits(here, shown);
     return {
-      ...this.kept, window: { ...this.kept.window, near: near(meter, this.first, p.count / 2, shown, fits, paths) }, mode: "pulses", pulse: k, share, read, sent: t > 1e-9 && !ahead, ahead, next: nearest && expected_(nearest, axis), axis, train: p.train, tuned: Boolean(this.picked[k]),
+      ...this.kept, window: { ...this.kept.window, near: near(meter, this.first, p.count / 2, shown, fits, paths) }, mode: "pulses", pulse: k, share, read, sent, ahead, next: nearest && expected_(nearest, axis), finds: (sent ? this.kept.next?.law : this.kept.law) ?? null, axis, train: p.train, tuned: Boolean(this.picked[k]),
       record: shown, fits, line, last: read ? shown[k] : null, here,
       paths,
       moves: moves(own, axis) || this.paths.slice(0, k + 1).some((path, i) => path && moves(this.#ruling(i), axis)), changes: this.plan.slice(1).map(({ from }) => from).filter((i) => i <= shown.length),

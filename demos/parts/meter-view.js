@@ -2,7 +2,7 @@
 // readings side by side: pulse by pulse, and in the continuous limit.
 
 import { frame as box, math, ticks, wide } from "./meter-axes.js";
-import { fitting, roomy } from "./meter-run.js";
+import { fitting, pickFor, roomy } from "./meter-run.js";
 import { lightOf, strongest } from "./meter.js";
 import { Telling, ceiling } from "./telling.js";
 import { css, phaseColour } from "../kit/colour.js";
@@ -665,7 +665,7 @@ function tells(c, { frame: f, params: p, theme, size, keep }, [x, y, w, h]) {
   const { phase, angle, law } = f.next;
   const name = [p.probe, p.amplitude, p.photons, p.sign, p.squeeze].join();
   const own = keep.tells?.name === name ? keep.tells : (keep.tells = { name, of: new Telling(lightOf(p)) });
-  if (own.law !== law || own.push !== push) Object.assign(own, { law, push, best: own.of.best(law, { top, push }), at: null });
+  if (own.law !== law || own.push !== push) Object.assign(own, { law, push, best: pickFor(own.of, law, p), at: null });
   if (own.at !== `${phase} ${angle}`) {
     const bits = (one) => own.of.bits(law, { phase, angle, push, ...one });
     const low = min(0.002, top / 20);

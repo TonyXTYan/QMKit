@@ -5,7 +5,7 @@ import { STORY, choice, define, range } from "./kit/define.js";
 import { signed } from "./kit/draw.js";
 import { canvas } from "./kit/pictures.js";
 import { axisOf, nondemolition, strongest } from "./parts/meter.js";
-import { Current, Pulses, fitting, tuned } from "./parts/meter-run.js";
+import { Current, Pulses, fitting, optimised, tuned, unpicked } from "./parts/meter-run.js";
 import { draw } from "./parts/meter-view.js";
 import { guide } from "./parts/meter-guide.js";
 
@@ -126,7 +126,10 @@ export default define({
   still: 3,
   thumb: { params: { ...PLAIN, sending: "train", count: 20, amplitude: 2, phase: 0.08 }, from: 0, to: 5, width: 900 },
   simulate: (p, more) => new Run(p, more),
-  buttons: [{ label: "Send a pulse", act: "send", main: true, play: true, when: (p) => pulsed(p) && p.sending === "single" }],
+  buttons: [
+    { label: "Send a pulse", act: "send", main: true, play: true, when: (p) => pulsed(p) && p.sending === "single" },
+    { label: "Optimise", press: optimise, key: "o", when: pulsed, why: unpicked },
+  ],
   pictures: {
     stage: canvas(draw, {
       home: () => ({ yaw: 0.6, pitch: 0.32 }), low: -1.4, high: 1.4,
@@ -154,6 +157,7 @@ export default define({
     ["The error of an estimate", "$\\mathrm{Var}(J_z - J_\\mathrm{est}) = \\mathrm{Var}\\,J_z + \\mathrm{Var}\\,J_\\mathrm{est} - 2r \\sqrt{\\mathrm{Var}\\,J_z\\,\\mathrm{Var}\\,J_\\mathrm{est}}$. While the mean reading is a straight line, the error is the light's noise and nothing else, so this is $\\sigma^2 = 1/(4\\alpha^2\\varphi^2) = (1 - r^2)\\,\\mathrm{Var}\\,J_\\mathrm{est}$. A correlation of 1 means that the estimates are spread by the atoms alone, and one of 0 that they are spread by the light alone. Under Plots, the widths can show it. If it is larger than the light's own noise, the phase has begun to fold.", "measurement/#the-error-of-an-estimate-and-its-correlation"],
     ["The next pulse, before it is sent", "Let a changed setting count from the next pulse, and turn any knob of the light, the coupling or the detector. The picture then shows the pulse that comes next: how it would be entangled with the atoms, what it could read, and with rings and dashed lines how wide its estimates and how strong its correlation would be. Nothing has been read yet. The chart “What the next pulse tells” shows the same for all strengths and all angles.", "measurement/#the-next-pulse-before-it-is-sent"],
     ["The fastest way to a Fock state", "A reading tells $-\\tfrac12\\,\\log_2(1 - r^2)$ bits if all is Gaussian. To learn as much from every pulse $r$ has to stay high, so the strength goes up as the atoms get narrower: $\\varphi \\propto 1/\\Delta J_z$, read across the way that the light points now. Then each pulse divides the spread by about the same number. No pulse of coherent light tells more than $\\tfrac12\\,\\log_2(1 + 4\\alpha^2)$ bits. From a hundred mixed atoms it takes about 5 such pulses at $\\alpha = 3$, and equal ones have not got there after 200. An exact Fock state needs more than any finite number: two neighbours always stay in doubt by at least the overlap of their light.", "measurement/#the-fastest-way-to-a-fock-state"],
+    ["What Optimise does", "**Optimise** sets the strength and the angle of the next pulse, once, to those that tell the most about $P(J_z)$ as that pulse will find it. It sends nothing, and you can go on from there by hand. Pulses that have been sent stay as they were, so from then on a changed setting counts from the next pulse. For atoms in one Gaussian crowd this is also the pulse whose readings go with $J_z$ the closest: weaker ones are mostly the noise of the light, and stronger ones fold over. It takes the light as you have set it. An exchange and a count of photons have no such best pulse. “The most telling” under Detector picks anew before every pulse instead.", "measurement/#one-pulse-at-a-time"],
     ["Dicke states", "The states with a definite $J_z = m$, so with a definite number of atoms on each side, are the Dicke states $|m\\rangle$ of the spin. Under Plots, the density matrix $\\rho_{mm'}$ between them can take the place of the ball. Its diagonal is $P(J_z)$. What lies off it is the coherence between two splits, with hue for its phase. A mixture has the diagonal only. The panel then also writes a pure state out as a sum of Dicke states.", "measurement/#the-atoms-and-the-light"],
     ["Four ways to entangle", "With $-\\lambda J_z b^{\\dagger}b$ the light's phase turns by φ times $J_z$, with $\\varphi = \\lambda t$. The push $-\\lambda J_z x$ moves the light along $y$ instead, by φ times $J_z$, however strong it is. With $J_x$ in place of $J_z$ the light reads the coherence between the wells. All three leave what they read alone. Two weak readings still differ, by the noise of the light, but atoms that are down to one split stay there. The exchange $\\lambda(J_+b + J_-b^{\\dagger})$ does not: a photon that is taken in moves an atom to the left, and one that is given out moves one to the right.", "measurement/#four-ways-to-entangle"],
     ["What a push and an exchange are", "A push is what a phase shift does to a bright beam. Seen beside its bright mean α, $b^{\\dagger}b$ is $\\alpha^2 + \\sqrt{2}\\,\\alpha x$ and a small rest, so $-\\lambda J_z b^{\\dagger}b$ is a push by $\\sqrt{2}\\,\\alpha\\lambda J_z$ along $y$, and $J_z x$ is what a force that goes with $J_z$ looks like. An exchange is absorption and emission. With all atoms on the right it is a beam splitter between light and atoms, and at $\\sqrt{N}\\,\\varphi = \\pi/2$ the two have traded places. With all on the left, each photon that comes out makes the next more likely, as at the start of a superradiant flash.", "measurement/#what-the-push-and-the-exchange-are-physically"],
@@ -172,6 +176,15 @@ export default define({
   ],
 });
 
+/** Sets the strength and the angle of the next pulse, once, to those that tell the most about the atoms as it will find them, and says what it has set. */
+export function optimise(view) {
+  const { frame, params } = view.shown;
+  const best = optimised(frame, params);
+  if (!best) return "No pulse of this light tells anything about the atoms, whatever its strength and its angle.";
+  view.set(best.settings);
+  const { phase, angle } = best.settings;
+  return `Next pulse: strength ${short(phase)}, read at ${degrees(angle)}. It tells about ${two(best.bits)} bits.`;
+}
 /** What has been read so far, as a table: every pulse with what was known after it. Another run from the same settings would read something else. */
 export function observed(f) {
   const rows = f.mode === "pulses"
@@ -321,7 +334,8 @@ function coming({ next, bits, before }, p) {
   if (before.spread < 0.06) return `${start}The atoms are at one split already, so it can tell nothing new, however strong it is.`;
   if (!next.line) return `${start}With these settings the mean reading does not move with the atoms, and it tells ${two(bits)} bits.`;
   const r = Math.abs(next.correlation);
-  const folds = p.coupling !== "push" && p.phase * (Math.abs(before.mean) + 2 * before.spread) > Math.PI / 2 && p.tune !== "best";
+  const off = p.phase * before.mean - ((p.angle - 90) * Math.PI) / 180; // how far the middle of the light is from the place where the mean reading is steepest
+  const folds = p.coupling !== "push" && Math.abs(off - Math.PI * Math.round(off / Math.PI)) + 2 * p.phase * before.spread > Math.PI / 2 && p.tune !== "best";
   return `${start}Its estimate will be off by ±${two(next.noise)} against ±${two(before.spread)} of the atoms, a correlation of ${two(r)}, and it tells ${two(bits)} bits on average. ${folds ? "The light turns past 90° for some of the splits, so one reading will fit more than one." : r < 0.3 ? "Most of that is the light's noise. Make it stronger." : r > 0.8 ? "The state will follow the reading most of the way." : "The state will follow the reading a part of the way."}`;
 }
 function said(f, p) {

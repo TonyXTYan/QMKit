@@ -31,7 +31,7 @@ const STYLE = `
 @media (max-width: 560px) { :where(.qmkit-ask) { flex: 1 0 100%; font-size: 13px; } :where(.qmkit-line .qmkit-ask) { display: none; } }
 @media (max-width: 560px) { :where(.qmkit-buttons.qmkit-line) { gap: 3px; } :where(.qmkit-line button) { flex: 1 0 auto; padding: 0 3px; font-size: 13px; } }
 :where(.qmkit-buttons button[aria-pressed="true"], .qmkit-buttons button.qmkit-main) { color: var(--qmkit-paper); background: var(--qmkit-ink); }
-:where(.qmkit-buttons button:disabled) { opacity: 0.4; cursor: default; }
+:where(.qmkit-buttons button:disabled, .qmkit-buttons button[aria-disabled="true"]) { opacity: 0.4; cursor: default; }
 :where(.qmkit-buttons button.qmkit-hold) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :where(.qmkit-buttons button.qmkit-sound) { width: 44px; margin-left: auto; padding: 0; display: grid; place-items: center; }
 :where(.qmkit-sound svg) { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -1158,12 +1158,13 @@ function buttons(view, box, signal, heard) {
     above.setAttribute("aria-pressed", String(view.main.table.goal === 1));
   }
   const own = demo.buttons.map((it) => {
-    const b = add(it.label, (it.act || it.set) && (() => {
+    const b = add(it.label, (it.press ? () => pressed(view, it, signal) : (it.act || it.set) && (() => {
       if (it.set) view.set(it.set(view.params));
       if (it.act) view.act(...[it.act].flat());
       if (it.play) view.play();
-    }));
+    })));
     if (it.main) b.classList.add("qmkit-main");
+    if (it.key) b.setAttribute("aria-keyshortcuts", it.key.toUpperCase());
     if (it.hold) holdButton(view, b, it, signal);
     return [b, it];
   });
@@ -1187,11 +1188,19 @@ function buttons(view, box, signal, heard) {
     for (const [b, it] of own) {
       b.hidden = Boolean(it.when && !it.when(view.params));
       b.disabled = Boolean(view.shown && it.off?.(view.shown.frame, view.shown.params));
+      if (it.why) b.setAttribute("aria-disabled", String(Boolean(!b.hidden && view.shown && it.why(view.shown.frame, view.shown.params)))); // it still takes a press, and says why
     }
   };
   view.on("frame", show);
   show();
   return { row, play, bar: top };
+}
+/** A button whose `press(view)` does all there is to do and gives words on it, unless `why` has words on why it can't. */
+async function pressed(view, it, signal) {
+  await view.settled(); // what was pressed just before counts first
+  if (view.gone) return;
+  const said = it.why?.(view.shown.frame, view.shown.params) ?? it.press(view);
+  if (said) tell(view.main, said, signal);
 }
 function holdButton(view, b, it, signal) {
   b.classList.add("qmkit-hold");
