@@ -42,7 +42,7 @@ async function play(browser, engine, lab, { width, height }) {
   const now = () => page.evaluate((id) => {
     const { deck } = TeXCast, el = deck.slides[deck.pos.slide], it = el._tc.live[id], view = it?.inst?.view, table = view?.main.table;
     return view && {
-      step: deck.pos.step, t: view.t, params: view.params, given: it.v, yaw: table?.yaw ?? null, light: view.theme.light, paper: view.theme.paper, playing: view.playing, drawn: view.main.draws,
+      step: deck.pos.step, t: view.t, params: view.params, given: it.v, yaw: table?.yaw ?? null, light: view.theme.light, paper: view.theme.paper, drawn: Boolean(view.shown),
       user: deck.user(deck.pos.slide)[id] ?? {}, places: it.inst.anchors(),
       words: el._tc.list.filter((t) => t.kind === "label").map((t) => ({ name: t.point, clear: +(t._img?.style.opacity ?? 0) })),
       sliders: [...el.querySelectorAll(".tc-ctl input")].map((r) => +r.value),
@@ -69,7 +69,7 @@ async function play(browser, engine, lab, { width, height }) {
       if (step > 1) await page.keyboard.press("ArrowRight");
       const it = await there(step, "forward");
       on.push(it);
-      assert.ok(it.drawn > 0, "nothing was drawn");
+      assert.ok(it.drawn, "nothing was drawn");
       for (const [word, clear] of it.words.map((w) => [w.name, w.clear])) assert.ok(Math.abs(clear - it.places[word][2]) < 0.02, `step ${step}: the word ${word} is ${clear} clear, and the picture says ${it.places[word][2]}`);
       await shot(`step-${step}`);
     }
