@@ -72,6 +72,8 @@ P(m, q) = |\Psi(m, q)|^2, \qquad p(q) = \sum_m P(m, q), \qquad c_m \to \Psi(m, q
 
 The map in the lab is $P(m, q)$. Adding it up along $m$ gives the readings, at its right, and adding it up along $q$ gives the split of the atoms, above it. A reading is a cut along a line, and what the map has on that line are the new chances of $m$.
 
+Drag the map to see what lies beyond its frame, or one of the two shadows to move only its own axis. That changes nothing but the picture. **Centre the map** puts it back, and **Plots** has the same two moves as numbers. To look at a part of the map closely, set **Axis limits** there to **Fixed**, make them narrow, and drag.
+
 For coherent light and $q = y$ the amplitude is a Gaussian, and it is the one that the paper uses, in its units:
 
 ```math
